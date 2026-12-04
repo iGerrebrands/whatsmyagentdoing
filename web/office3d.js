@@ -123,6 +123,15 @@ export class Office3D extends window.Office {
   destroy() {
     super.destroy();
     if (!this.gl) return;
+    const manager = this.actors?.get(this.manager.key);
+    if (manager) {
+      const materials = new Set();
+      for (const mesh of manager.obj.userData.managerMeshes) {
+        mesh.geometry.dispose();
+        materials.add(mesh.material);
+      }
+      for (const material of materials) material.dispose();
+    }
     this.controls.dispose();
     this.gl.dispose();
     this.gl.domElement.remove();
@@ -998,7 +1007,8 @@ export class Office3D extends window.Office {
   actorFor(p) {
     let a = this.actors.get(p.key);
     if (a) return a;
-    const gltf = this.chars[p.h % this.chars.length];
+    const character = p.manager ? CHARACTERS.indexOf('male-f') : p.h % this.chars.length;
+    const gltf = this.chars[character];
     const obj = cloneSkinned(gltf.scene);
     obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const box = new THREE.Box3().setFromObject(obj);
@@ -1009,6 +1019,68 @@ export class Office3D extends window.Office {
     for (const clip of gltf.animations) actions[clip.name] = mixer.clipAction(clip);
     let head = null, armR = null;
     obj.traverse((o) => { if (o.name === 'head') head = o; if (o.name === 'arm-right') armR = o; });
+    if (p.manager) {
+      const body = obj.getObjectByName('body-mesh');
+      const torso = obj.getObjectByName('torso');
+      body.geometry = body.geometry.clone();
+      body.material = body.material.clone();
+      body.material.map = null;
+      body.material.vertexColors = true;
+      const positions = body.geometry.attributes.position, indices = body.geometry.attributes.skinIndex;
+      const colors = [], navy = new THREE.Color(0x293b57), skin = new THREE.Color(p.skin), shoes = new THREE.Color(0x202020);
+      for (let i = 0; i < positions.count; i++) {
+        const bone = body.skeleton.bones[indices.getX(i)].name;
+        const hand = bone.startsWith('arm-') && Math.abs(positions.getX(i)) > 0.75;
+        const shoe = bone.startsWith('leg-') && positions.getY(i) < -0.35;
+        const color = hand ? skin : shoe ? shoes : navy;
+        colors.push(color.r, color.g, color.b);
+      }
+      body.geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const face = obj.getObjectByName('head-mesh'), map = face.material.map;
+      const canvas = document.createElement('canvas');
+      canvas.width = map.image.width; canvas.height = map.image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(map.image, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const uvs = face.geometry.attributes.uv, uv = new THREE.Vector2(), faceColors = [];
+      const hair = new THREE.Color(p.hair);
+      for (let i = 0; i < uvs.count; i++) {
+        map.transformUv(uv.set(uvs.getX(i), uvs.getY(i)));
+        const x = Math.min(canvas.width - 1, Math.floor(uv.x * canvas.width));
+        const y = Math.min(canvas.height - 1, Math.floor(uv.y * canvas.height));
+        const offset = (y * canvas.width + x) * 4;
+        // Male-f uses warm skin tones and neutral hair/facial-feature tones.
+        const color = pixels[offset] > pixels[offset + 1] && pixels[offset + 1] > pixels[offset + 2] ? skin : hair;
+        faceColors.push(color.r, color.g, color.b);
+      }
+      face.geometry = face.geometry.clone();
+      face.geometry.setAttribute('color', new THREE.Float32BufferAttribute(faceColors, 3));
+      face.material = face.material.clone();
+      face.material.map = null;
+      face.material.vertexColors = true;
+      obj.updateMatrixWorld(true);
+      const boundsFor = (mesh, bone) => {
+        mesh.skeleton.update();
+        const bounds = new THREE.Box3(), vertex = new THREE.Vector3();
+        const indices = mesh.geometry.attributes.skinIndex;
+        for (let i = 0; i < indices.count; i++) {
+          if (mesh.skeleton.bones[indices.getX(i)] !== bone) continue;
+          mesh.getVertexPosition(i, vertex);
+          mesh.localToWorld(vertex);
+          bone.worldToLocal(vertex);
+          bounds.expandByPoint(vertex);
+        }
+        return bounds;
+      };
+      const chest = boundsFor(body, torso), size = chest.getSize(new THREE.Vector3());
+      const shirt = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.3, size.y * 0.75, 0.008), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      shirt.position.set(0, chest.max.y - size.y * 0.375, chest.max.z + 0.006);
+      torso.add(shirt);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(size.x * 0.1, size.y * 0.6, 0.009), new THREE.MeshStandardMaterial({ color: 0xc94535 }));
+      tie.position.set(0, chest.max.y - size.y * 0.35, chest.max.z + 0.014);
+      torso.add(tie);
+      obj.userData.managerMeshes = [body, face, shirt, tie];
+    }
     const prop = new THREE.Group();
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0xffffff }));
     const book = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.04), new THREE.MeshStandardMaterial({ color: 0xc96442 }));
@@ -1231,7 +1303,7 @@ export class Office3D extends window.Office {
       const foot = new THREE.Vector3(p.x, 0, p.y).project(this.camera);
       const fy = (1 - foot.y) / 2 * this.ch;
       heads.push([p, { x: sx, y: sy, act: st.act }, v.z]);
-      this.hit.push({ key: p.key, x0: sx - 18, x1: sx + 18, y0: sy - 24, y1: fy + 4 });
+      if (!p.manager) this.hit.push({ key: p.key, x0: sx - 18, x1: sx + 18, y0: sy - 24, y1: fy + 4 });
     }
     heads.sort((a, b) => b[2] - a[2]);
     for (const [p, at] of heads) this.bubble(p, at);

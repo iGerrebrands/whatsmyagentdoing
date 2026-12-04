@@ -58,6 +58,97 @@ async function drawnLogos(target) {
   return [...found].sort();
  });
 }
+async function managerChecks(page) {
+ const result = await page.evaluate(() => {
+  const p = office.manager, now = Date.now();
+  const keys = state.data.sessions.map(s => s.key);
+  office.update(visible()); office.update(visible());
+  p.path = []; p.until = 0; p.nextShoutAt = now;
+  office.manage(now);
+  const target = p.path[p.path.length - 1];
+  const start = { x: p.x, y: p.y };
+  office.step(0.05);
+  const moved = Math.hypot(p.x - start.x, p.y - start.y) > 0;
+  const texts = [], ctx = office.ctx, fillText = ctx.fillText;
+  ctx.fillText = function(text, ...args) { texts.push(text); return fillText.call(this, text, ...args); };
+  try { office.managerBubble(p, { x: 200, y: 150 }); } finally { ctx.fillText = fillText; }
+  const firstLine = p.line;
+  p.nextShoutAt = now; office.manage(now);
+  const rotates = p.line !== firstLine;
+  const beforeEmpty = p.line;
+  office.update([]); p.nextShoutAt = now; office.manage(now);
+  const quietWhenEmpty = p.line === beforeEmpty;
+  const persists = office.people.get(p.key) === p && !p.leaving;
+  office.update(visible());
+  const paints = [], glasses = [], fill = ctx.fill, strokeRect = ctx.strokeRect;
+  ctx.fill = function(...args) { paints.push(this.fillStyle); return fill.apply(this, args); };
+  ctx.strokeRect = function(...args) { glasses.push(args); return strokeRect.apply(this, args); };
+  p.walkFace = 'front';
+  try { office.person(p); } finally { ctx.fill = fill; ctx.strokeRect = strokeRect; }
+  office.draw();
+  return {
+   name: p.s.project,
+   count: [...office.people.values()].filter(person => person.manager).length,
+   moved, walkable: !!target && !office.plan.grid.blocked(target.x, target.y),
+   rotates, quietWhenEmpty, persists, texts, quote: L.managerLines[firstLine],
+   noDesk: !office.deskOf.has(p.key) && !p.poi && !p.napDesk,
+   noSession: !keys.includes(p.key) && !office.hit.some(hit => hit.key === p.key),
+   lightSkin: paints.includes('#f7dcc7'), blackHair: paints.includes('#1c1c1c'), noGlasses: !glasses.length,
+  };
+ });
+ assert.equal(result.name, 'Richard');
+ for (const key of ['moved','walkable','rotates','quietWhenEmpty','persists','noDesk','noSession','lightSkin','blackHair','noGlasses']) assert.equal(result[key], true, key);
+ assert.equal(result.count, 1);
+ assert.equal(result.texts[0], 'Richard');
+ assert.equal(result.texts.slice(1).join(' ').replace(/\s/g, ''), result.quote.replace(/\s/g, ''));
+ assert.equal(await page.locator('#side .srow[data-key="office:richard"]').count(), 0);
+}
+async function managerIntervalChecks(page) {
+ const result = await page.evaluate(session => {
+  let now = Date.now();
+  const clock = Date.now, root = document.createElement('div');
+  root.style.cssText = 'width:600px;height:400px';
+  document.body.appendChild(root);
+  Date.now = () => now;
+  let renderer;
+  try {
+   renderer = new Office(root, { managerLines: () => L.managerLines });
+   renderer.update([session]);
+   const p = renderer.manager, start = now;
+   now = start + 1999; renderer.manage(now);
+   const beforeFirst = p.line;
+   now = start + 2000; renderer.manage(now);
+   const first = p.line, intervals = [];
+   const bubbleDuration = p.shoutUntil - now;
+   const beforeDue = [], onDue = [];
+   for (const status of ['done', 'idle', 'interrupted']) {
+    renderer.update([{ ...session, status }]);
+    const due = p.nextShoutAt;
+    intervals.push(due - now);
+    const previous = p.line;
+    now = due - 1; renderer.manage(now);
+    beforeDue.push(p.line === previous);
+    now = due; renderer.manage(now);
+    onDue.push(p.line === (previous + 1) % L.managerLines.length && p.shoutUntil > now);
+   }
+   renderer.update([]);
+   const last = p.line;
+   now = p.nextShoutAt; renderer.manage(now);
+   return { beforeFirst, first, intervals, bubbleDuration, beforeDue, onDue, quietWhenEmpty: p.line === last };
+  } finally {
+   renderer?.destroy();
+   Date.now = clock;
+   root.remove();
+  }
+ }, sessions.find(s => s.status === 'done'));
+ assert.equal(result.beforeFirst, -1);
+ assert.equal(result.first, 0);
+ assert.equal(result.bubbleDuration, 5500);
+ assert.equal(result.intervals.every(ms => ms >= 12000 && ms <= 22000), true);
+ assert.equal(result.beforeDue.every(Boolean), true, 'no early shouts');
+ assert.equal(result.onDue.every(Boolean), true, 'finished, idle and interrupted agents do not stall the timer');
+ assert.equal(result.quietWhenEmpty, true);
+}
 (async()=>{
  const watcher = new DemoWatcher().start();
  const server = createServer(watcher, { demo: true, privacy: false });
@@ -81,6 +172,10 @@ async function drawnLogos(target) {
   },sessions);
   context.on('page',p=>p.on('pageerror',e=>errors.push(String(e))));
   const page=await context.newPage();await page.goto(base);await stable(page);
+  await managerChecks(page);
+  await managerIntervalChecks(page);
+  check('Richard shouts after 2 seconds, then every 12–22 seconds even when agents finish or become idle');
+  check('Richard patrols and rotates readable remarks in 2D without becoming a session or taking a desk');
   assert.equal(await page.evaluate(()=>state.full&&document.body.classList.contains('full')),true,'full screen is the default');
   assert.equal(await page.locator('#side .srow').count()>0,true,'the agent panel lists the team');
   assert.equal(await page.evaluate(()=>officeOpts.label(state.data.sessions.find(s=>s.key==='claude:one'))),'Fix the build');
@@ -180,6 +275,11 @@ async function drawnLogos(target) {
   await openSettings(page);await page.check('#showAgent');check('badge toggle hides markers and legend and persists across reload');
   await page.click('#qualSeg [data-v=high]');
   await page.waitForFunction(()=>officeKind==='high:office'&&office?.loaded&&office.framesShown>4,{},{timeout:30000});
+  await managerChecks(page);
+  assert.equal(await page.evaluate(()=>office.actors.get(office.manager.key).obj.getObjectByName('body-mesh').material.vertexColors),true);
+  assert.equal(await page.evaluate(()=>office.actors.get(office.manager.key).head.children.length),0,'Richard has no 3D glasses');
+  assert.equal(await page.evaluate(()=>!!office.actors.get('claude:one').obj.getObjectByName('body-mesh').material.map),true,'Richard does not recolor worker outfits');
+  check('Richard persists with his manager outfit and shared speech behavior in 3D');
   assert.deepEqual([...new Set(await badges(page))].sort(),['Cl','Cx','G','OMP']);
   await screenshot(page, 'office-3d');
   assert.deepEqual(await drawnLogos(page),['claude','codex','gemini','omp']);
@@ -356,7 +456,7 @@ async function drawnLogos(target) {
    await page.click(`#qualSeg [data-v=${quality}]`);
    await page.waitForFunction(q=>officeKind.startsWith(q)&&office.framesShown>4&&(q!=='high'||office.loaded),quality);
    // Reused renderers animate the previous fixture's people walking out.
-   await page.waitForFunction(keys=>office.people.size===keys.length&&keys.every(k=>office.people.has(k)),nativeClients.map(s=>s.key));
+   await page.waitForFunction(keys=>office.people.size===keys.length+1&&keys.every(k=>office.people.has(k)),nativeClients.map(s=>s.key));
    assert.deepEqual([...new Set(await badges(page))].sort(),['Ds','Gr','Ki']);
    assert.deepEqual(await drawnLogos(page),['dsh','grok','kimi']);
    assert.equal(await page.evaluate(()=>office.people.has('kimi:one/agent-1')),true);
@@ -381,7 +481,7 @@ async function drawnLogos(target) {
    return img?.complete&&img.naturalWidth>0;
   });
   assert.match(await resumeOf(page,'antigravity:conv-1'),/agy --conversation 'conv-1'/);
-  await page.waitForFunction(keys=>office.people.size===keys.length&&keys.every(k=>office.people.has(k)),antigravity.map(s=>s.key));
+  await page.waitForFunction(keys=>office.people.size===keys.length+1&&keys.every(k=>office.people.has(k)),antigravity.map(s=>s.key));
   assert.deepEqual(await drawnLogos(page),['antigravity']);
   await page.evaluate(s=>onData({now:Date.now(),sessions:s}),nativeClients);
   check('Antigravity CLI sessions show their logo, subagents and agy --conversation resume command');

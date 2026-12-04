@@ -202,7 +202,7 @@
   // ---------------------------------------------------------------- office
 
   class Office {
-    constructor(root, { onHover, label, subLabel, onFrame, showAgent = true, compact = false } = {}) {
+    constructor(root, { onHover, label, subLabel, onFrame, showAgent = true, compact = false, managerLines = () => window.I18N.en.managerLines } = {}) {
       this.root = root;
       this.onHover = onHover || (() => {});
       this.label = label || ((s) => s.project || s.agent);
@@ -210,6 +210,7 @@
       this.onFrame = onFrame;
       this.showAgent = showAgent;
       this.compact = compact;
+      this.managerLines = managerLines;
       this.offDutyLabel = 'went home';
       this.canvas = document.createElement('canvas');
       this.canvas.className = 'office-canvas';
@@ -225,6 +226,13 @@
       this.t = performance.now();
       this.pal = palette();
       this.plan = this.buildPlan(0);
+      this.manager = this.newPerson({ key: 'office:richard', project: 'Richard', agent: 'manager' });
+      Object.assign(this.manager, {
+        manager: true, mode: 'manager', shirt: '#293b57', pants: '#293b57',
+        skin: '#f7dcc7', hair: '#1c1c1c', hairStyle: 0, placeOnArrive: false,
+        nextShoutAt: Date.now() + 2000, shoutUntil: 0, line: -1,
+      });
+      this.people.set(this.manager.key, this.manager);
       this.cat = { x: this.plan.W - 3, y: this.plan.D - 2, path: [], until: 0, face: 1 };
       this.theme = matchMedia('(prefers-color-scheme: dark)');
       this.onTheme = () => (this.pal = palette());
@@ -498,6 +506,8 @@
         this.plan = this.buildPlan(working.length);
         this.deskOf.clear();
         for (const p of this.people.values()) { p.poi = null; p.napDesk = null; p.desk = null; p.until = 0; }
+        this.manager.path = [];
+        this.manager.x = this.plan.door.x; this.manager.y = this.plan.door.y;
       }
 
       const workKeys = new Set(working.map((s) => s.key));
@@ -515,7 +525,7 @@
       }
       const takenDesks = new Set([...this.deskOf.values()].map((i) => desks[i]));
 
-      const shown = new Set();
+      const shown = new Set([this.manager.key]);
       for (const s of [...working, ...wanderers]) {
         const isWorker = this.deskOf.has(s.key);
         if (!isWorker && WORKING.has(s.status)) continue; // no desk left
@@ -605,6 +615,34 @@
       p.until = Infinity; // set on arrival
       p.stay = (choice.act === 'nap' ? rand(25, 60) : choice.act === 'pingpong' ? rand(15, 30) : rand(8, 20)) * 1000;
       this.goTo(p, choice);
+    }
+
+    manage(now) {
+      const p = this.manager;
+      const workers = [...this.people.values()].filter((person) => person.mode === 'work' && !person.leaving);
+      const teamPresent = [...this.people.values()].some((person) => !person.manager && !person.leaving);
+      if (teamPresent && now >= p.nextShoutAt) {
+        p.line = (p.line + 1) % this.managerLines().length;
+        p.shoutUntil = now + 5500;
+        p.nextShoutAt = now + rand(12000, 22000);
+      }
+      if (p.path.length || now < p.until) return;
+      const worker = workers.length ? workers[Math.floor(Math.random() * workers.length)] : null;
+      const { grid } = this.plan;
+      const free = [], nearby = [];
+      for (let j = 0; j < grid.ch; j++) {
+        for (let i = 0; i < grid.cw; i++) {
+          if (grid.cost[j * grid.cw + i]) continue;
+          const target = { x: (i + 0.5) / grid.res, y: (j + 0.5) / grid.res };
+          if (Math.hypot(target.x - p.x, target.y - p.y) < 0.8) continue;
+          free.push(target);
+          const distance = worker && Math.hypot(target.x - worker.x, target.y - worker.y);
+          if (worker && distance >= 0.8 && distance < 2) nearby.push(target);
+        }
+      }
+      const targets = nearby.length ? nearby : free;
+      if (targets.length) this.goTo(p, targets[Math.floor(Math.random() * targets.length)]);
+      p.until = now + rand(1500, 3000);
     }
 
     setVisible(v) { this.visible = v; if (v) this.resize(); }
@@ -1171,6 +1209,7 @@
     stateOf(p) {
       const s = p.s || {};
       if (p.path.length) return { pose: 'walk', face: p.walkFace, act: null, sitZ: 0 };
+      if (p.manager) return { pose: 'stand', face: p.walkFace, act: Date.now() < p.shoutUntil ? 'wave' : null, sitZ: 0 };
       if (p.mode === 'work' && p.desk) {
         const face = p.desk.side === 'n' ? 'front' : 'back';
         if (s.status === 'waiting' || s.status === 'error') return { pose: 'stand', face, act: 'wave', sitZ: 0 };
@@ -1228,6 +1267,10 @@
       }
       const hip = seated ? -4 : -10;
       this.roundRect(-7, hip - 13, 14, 14, 3, p.shirt);
+      if (p.manager && front) {
+        this.poly([{ x: -4, y: hip - 13 }, { x: 4, y: hip - 13 }, { x: 0, y: hip - 2 }], '#fff');
+        this.poly([{ x: 0, y: hip - 12 }, { x: 2, y: hip - 6 }, { x: 0, y: hip - 2 }, { x: -2, y: hip - 6 }], '#c94535');
+      }
       const arm = this.shade(p.shirt, -18);
       const hand = (hx, hy) => { c.fillStyle = p.skin; c.beginPath(); c.arc(hx, hy, 2.2, 0, Math.PI * 2); c.fill(); };
       c.fillStyle = arm;
@@ -1316,6 +1359,9 @@
         c.fillRect(-3, hy - 0.5, 1.6, blink || sleepy ? 0.7 : 2);
         c.fillRect(1.6, hy - 0.5, 1.6, blink || sleepy ? 0.7 : 2);
         c.strokeStyle = '#2a2018'; c.lineWidth = 1;
+        if (p.manager && Date.now() < p.shoutUntil) {
+          c.beginPath(); c.ellipse(0, hy + 4, 1.8, 2.2, 0, 0, Math.PI * 2); c.fill();
+        }
         if (p.mode === 'wander' && !sleepy) {
           c.beginPath(); c.arc(0, hy + 2.2, 2, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
         } else if (s.status === 'error' && p.mode === 'work') {
@@ -1333,11 +1379,44 @@
       c.restore();
 
       const headTop = y + (hy - 8) * sc;
-      this.hit.push({ key: p.key, x0: x - 13, x1: x + 13, y0: headTop - 22, y1: fb.y + 4 });
+      if (!p.manager) this.hit.push({ key: p.key, x0: x - 13, x1: x + 13, y0: headTop - 22, y1: fb.y + 4 });
       return { x, y: headTop, act: st.act };
     }
 
+    managerBubble(p, at) {
+      const c = this.ctx;
+      c.save();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.font = '700 11px ui-sans-serif, system-ui, sans-serif';
+      this.roundRect(at.x - 28, at.y - 22, 56, 18, 8, '#293b57');
+      c.fillStyle = '#fff';
+      c.fillText('Richard', at.x, at.y - 13);
+      if (Date.now() < p.shoutUntil) {
+        c.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+        const lines = [];
+        const text = this.managerLines()[p.line];
+        let line = '';
+        for (const char of text) {
+          if (c.measureText(line + char).width > 174) {
+            const space = line.lastIndexOf(' ');
+            lines.push(space > 0 ? line.slice(0, space) : line);
+            line = (space > 0 ? line.slice(space + 1) : '') + char;
+          } else line += char;
+        }
+        if (line) lines.push(line);
+        const width = Math.max(...lines.map((value) => c.measureText(value).width)) + 18;
+        const height = lines.length * 13 + 14, bottom = at.y - 30;
+        this.roundRect(at.x - width / 2, bottom - height, width, height, 4, '#fff3ce', '#c94535');
+        this.poly([{ x: at.x - 4, y: bottom }, { x: at.x + 5, y: bottom + 6 }, { x: at.x + 4, y: bottom }], '#c94535');
+        c.fillStyle = '#8a3610';
+        lines.forEach((value, i) => c.fillText(value, at.x, bottom - height + 13 + i * 13));
+      }
+      c.restore();
+    }
+
     bubble(p, at) {
+      if (p.manager) { this.managerBubble(p, at); return; }
       const c = this.ctx;
       const t = this.t / 1000;
       const s = p.s || {};
@@ -1554,6 +1633,7 @@
     // Advance people and the cat; shared by the 2D and 3D renderers.
     step(dt) {
       const wall = Date.now();
+      this.manage(wall);
       for (const [k, p] of this.people) {
         if (p.mode === 'wander') {
           if (p.poi && !p.path.length && p.until === Infinity) p.until = wall + p.stay;

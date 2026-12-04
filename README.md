@@ -40,6 +40,12 @@ Needs Node.js 18+ (22.13+ to include OpenCode and Hermes). Nothing to `npm insta
 
 **The office.** Agents that are working sit at their desks: a thought bubble while thinking, code scrolling on the monitor while a tool runs, standing up and waving when they need you. Recently finished ones go off duty and wander — coffee in the pantry, the couch, ping-pong, a nap at an empty desk. Hover anyone to see what they're on; click to open them in the side panel.
 
+**Meet Richard.** The office's resident manager has light skin and black hair, wears a suit and tie without glasses, and patrols the floor occasionally shouting funny management advice in speech bubbles. He appears by default in both 2D and 3D, even in an empty office. Richard is decoration, not an agent session: he never takes a desk or affects your session list, usage or notifications. His remarks are text-only, not audio.
+
+Richard's first remark appears after about 2 seconds, then every 12–22 seconds while any agent character is present, including finished or idle agents. Each bubble lasts 5.5 seconds; an empty office stays quiet.
+
+He cycles through twelve remarks, including "It is what it is!", "Du Bist Gut Genug." and "Please prioritize all the top priorities!" The German encouragement stays in German in every language.
+
 **Live status for every session:**
 
 | Status | Meaning |

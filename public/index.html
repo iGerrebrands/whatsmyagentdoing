@@ -932,6 +932,7 @@ function hideTip() { tipKey = null; tipPinned = false; tip.style.display = 'none
 const sessionLabel = (s) => s.title || s.project || AGENT_NAME[s.agent] || s.agent;
 const officeOpts = {
   compact: PIP,
+  managerLines: () => L.managerLines,
   onFrame: (renderer) => popout?.drawPreview(renderer),
   label: sessionLabel,
   subLabel: (s) => (s.title && s.title !== officeOpts.label(s) && (state.showTitle === 'all' || (state.showTitle === 'needs' && (s.status === 'waiting' || s.status === 'error'))) ? s.title : ''),
