@@ -202,7 +202,7 @@
   // ---------------------------------------------------------------- office
 
   class Office {
-    constructor(root, { onHover, label, subLabel, onFrame, showAgent = true, compact = false, managerLines = () => window.I18N.en.managerLines } = {}) {
+    constructor(root, { onHover, label, subLabel, onFrame, showAgent = true, compact = false, managerLines = () => window.I18N.en.managerLines, managerName = () => window.I18N.en.portfolio.coordinator } = {}) {
       this.root = root;
       this.onHover = onHover || (() => {});
       this.label = label || ((s) => s.project || s.agent);
@@ -211,6 +211,7 @@
       this.showAgent = showAgent;
       this.compact = compact;
       this.managerLines = managerLines;
+      this.managerName = managerName;
       this.offDutyLabel = 'went home';
       this.canvas = document.createElement('canvas');
       this.canvas.className = 'office-canvas';
@@ -226,7 +227,7 @@
       this.t = performance.now();
       this.pal = palette();
       this.plan = this.buildPlan(0);
-      this.manager = this.newPerson({ key: 'office:richard', project: 'Richard', agent: 'manager' });
+      this.manager = this.newPerson({ key: 'office:richard', project: 'Coordinator', agent: 'manager' });
       Object.assign(this.manager, {
         manager: true, mode: 'manager', shirt: '#293b57', pants: '#293b57',
         skin: '#f7dcc7', hair: '#1c1c1c', hairStyle: 0, placeOnArrive: false,
@@ -1390,9 +1391,11 @@
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.font = '700 11px ui-sans-serif, system-ui, sans-serif';
-      this.roundRect(at.x - 28, at.y - 22, 56, 18, 8, '#293b57');
+      const name = this.managerName();
+      const nameWidth = c.measureText(name).width + 16;
+      this.roundRect(at.x - nameWidth / 2, at.y - 22, nameWidth, 18, 8, '#293b57');
       c.fillStyle = '#fff';
-      c.fillText('Richard', at.x, at.y - 13);
+      c.fillText(name, at.x, at.y - 13);
       if (Date.now() < p.shoutUntil) {
         c.font = '700 10px ui-sans-serif, system-ui, sans-serif';
         const lines = [];

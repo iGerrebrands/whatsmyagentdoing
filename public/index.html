@@ -234,6 +234,24 @@
   .icon-btn { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
   .icon-btn:hover { color: var(--ink); }
   .side-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px 16px; }
+  .portfolio { margin: 0 4px 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--tool) 4%, var(--panel)); }
+  .portfolio h3 { margin: 0 0 7px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .portfolio-stats { display: flex; flex-wrap: wrap; gap: 5px 10px; color: var(--muted); font-size: 11.5px; }
+  .portfolio-stats b { color: var(--ink); }
+  .portfolio-list { display: grid; gap: 2px; margin: 5px 0 10px; }
+  .portfolio-item { width: 100%; padding: 5px 6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .portfolio-item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .portfolio-item small { display: block; color: var(--muted); font-size: 11px; }
+  .portfolio-note { margin: 4px 0 8px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+  .portfolio-form { display: grid; gap: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+  .portfolio-form label { display: grid; gap: 3px; color: var(--muted); font-size: 11.5px; }
+  .portfolio-form select, .portfolio-form textarea { width: 100%; min-width: 0; padding: 6px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; font-size: 12px; }
+  .portfolio-form textarea { min-height: 64px; resize: vertical; }
+  .portfolio-form button { justify-self: end; padding: 6px 10px; border: 1px solid var(--tool); border-radius: 7px; background: color-mix(in srgb, var(--tool) 12%, var(--panel)); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
+  .portfolio-form button:disabled { opacity: .5; cursor: default; }
+  .portfolio-status { min-height: 1.4em; margin: 3px 0 0; color: var(--muted); font-size: 11.5px; }
+  .portfolio-status[data-state="failed"] { color: var(--error); }
+  .portfolio-status[data-state="completed"] { color: var(--done); }
   .side-group { margin: 10px 6px 4px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   .srow { width: 100%; display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 9px; align-items: center; text-align: left; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; cursor: pointer; }
   .srow:hover, .srow:focus-visible { background: color-mix(in srgb, var(--ink) 6%, transparent); outline: none; }
@@ -432,8 +450,10 @@
             <div class="tog" id="titleToggle"><span data-t="showTitle"></span><span class="seg" id="titleSeg"><button data-v="off" data-t="titlesOff"></button><button data-v="needs" data-t="needsYou"></button><button data-v="all" data-t="titlesAll"></button></span></div>
             <label class="tog" id="soundToggle"><span data-t="sound"></span><input type="checkbox" role="switch" id="sound"></label>
             <label class="tog" id="notifyToggle"><span data-t="notify"></span><input type="checkbox" role="switch" id="notify"></label>
+            <label class="tog" id="portfolioControlToggle" hidden><span id="portfolioControlLabel"></span><input type="checkbox" role="switch" id="portfolioControl"></label>
           </div>
           <p class="tog-note" id="notifyNote" data-t="notifyBlocked" hidden></p>
+          <p class="tog-note" id="portfolioControlNote" hidden></p>
         </div>
       </details>
     </div>
@@ -454,7 +474,27 @@
     <div class="side-pane" id="sideList">
       <div class="side-head"><b id="sideTitle"></b><span class="side-count" id="sideCount"></span>
         <button class="icon-btn" id="sideHide"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L21 12l-6.5 6.5M3 12h17"/></svg></button></div>
-      <div class="side-body" id="sideRows"></div>
+      <div class="side-body" id="sideContent">
+        <div class="portfolio" id="portfolio">
+          <div id="portfolioSummary"></div>
+          <div id="portfolioComposer">
+            <h3 id="portfolioRouteTitle"></h3>
+            <form class="portfolio-form" id="portfolioForm">
+              <label><span id="portfolioProjectLabel"></span><select id="portfolioProject"></select></label>
+              <label><span id="portfolioProviderLabel"></span><select id="portfolioProvider">
+                <option value="copilot">Copilot CLI</option>
+                <option value="claude">Claude Code</option>
+              </select></label>
+              <label><span id="portfolioTargetLabel"></span><select id="portfolioTarget"></select></label>
+              <label><span id="portfolioPromptLabel"></span><textarea id="portfolioPrompt" maxlength="8000" required></textarea></label>
+              <button id="portfolioSubmit" type="submit"></button>
+            </form>
+            <p class="portfolio-note" id="portfolioControlHint"></p>
+            <p class="portfolio-status" id="portfolioStatus" role="status" aria-live="polite"></p>
+          </div>
+          <div id="sideRows"></div>
+        </div>
+      </div>
     </div>
     <div class="side-pane" id="sideDetail" inert>
       <div class="side-head"><button class="icon-btn" id="sideBack"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button><b id="detailTitle"></b></div>
@@ -509,7 +549,7 @@ const store = (() => {
   return { get, set };
 })();
 
-const PREF_DEFAULTS = { view: 'office', quality: 'mid', scene: 'office', agents: [], showSub: false, showIdle: false, showAgent: true, showTitle: 'all', sound: false, notify: true, side: true, lang: 'auto' };
+const PREF_DEFAULTS = { view: 'office', quality: 'mid', scene: 'office', agents: [], showSub: false, showIdle: false, showAgent: true, showTitle: 'all', sound: false, notify: true, side: true, control: false, taskProvider: 'copilot', lang: 'auto' };
 function validAgentId(v) {
   return typeof v === 'string' && v !== 'all' && /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(v) && !Object.hasOwn(Object.prototype, v);
 }
@@ -520,6 +560,7 @@ function validPreference(k, v) {
   if (k === 'quality') return ['mid', 'high'].includes(v);
   // An old on/off value fails this and falls back to the default.
   if (k === 'showTitle') return ['off', 'needs', 'all'].includes(v);
+  if (k === 'taskProvider') return ['claude', 'copilot'].includes(v);
   // Which agents to show; none selected means all of them.
   if (k === 'agents') return Array.isArray(v) && v.length <= 32 && v.every(validAgentId);
   if (k === 'lang') return v === 'auto' || Object.hasOwn(I18N, v);
@@ -858,6 +899,7 @@ document.getElementById('viewSeg').addEventListener('click', (e) => {
 const showSub = document.getElementById('showSub');
 const showIdle = document.getElementById('showIdle');
 const showAgent = document.getElementById('showAgent');
+const portfolioControl = document.getElementById('portfolioControl');
 showSub.addEventListener('change', () => { state.showSub = showSub.checked; store.set('showSub', state.showSub); renderNow(); });
 showIdle.addEventListener('change', () => { state.showIdle = showIdle.checked; store.set('showIdle', state.showIdle); renderNow(); });
 const soundBox = document.getElementById('sound');
@@ -866,6 +908,17 @@ soundBox.addEventListener('change', () => {
   if (state.sound) chime('done'); // a preview, and the click unlocks audio for later alerts
 });
 showAgent.addEventListener('change', () => { state.showAgent = showAgent.checked; store.set('showAgent', state.showAgent); syncControls(); render(); });
+portfolioControl.addEventListener('change', () => {
+  state.control = portfolioControl.checked;
+  store.set('control', state.control);
+  renderPortfolio();
+});
+document.getElementById('portfolioProvider').addEventListener('change', (event) => {
+  state.taskProvider = event.target.value;
+  store.set('taskProvider', state.taskProvider);
+  portfolioSessionValue = 'new';
+  renderPortfolio();
+});
 document.getElementById('titleSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   state.showTitle = b.dataset.v; store.set('showTitle', state.showTitle); syncControls();
@@ -883,6 +936,12 @@ function syncControls() {
   showIdle.checked = state.showIdle;
   soundBox.checked = state.sound;
   showAgent.checked = state.showAgent;
+  portfolioControl.checked = state.control;
+  document.getElementById('portfolioControlToggle').hidden = state.data.controlAvailable !== true;
+  document.getElementById('portfolioControlLabel').textContent = L.portfolio.control;
+  const controlNote = document.getElementById('portfolioControlNote');
+  controlNote.textContent = L.portfolio.controlNote;
+  controlNote.hidden = state.data.controlAvailable !== true;
   document.querySelectorAll('#titleSeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.showTitle));
   document.getElementById('agentBadgeToggle').style.display = view === 'office' ? '' : 'none';
   document.getElementById('titleToggle').style.display = view === 'office' ? '' : 'none';
@@ -933,6 +992,7 @@ const sessionLabel = (s) => s.title || s.project || AGENT_NAME[s.agent] || s.age
 const officeOpts = {
   compact: PIP,
   managerLines: () => L.managerLines,
+  managerName: () => L.portfolio.coordinator,
   onFrame: (renderer) => popout?.drawPreview(renderer),
   label: sessionLabel,
   subLabel: (s) => (s.title && s.project && s.project !== s.title && (state.showTitle === 'all' || (state.showTitle === 'needs' && (s.status === 'waiting' || s.status === 'error'))) ? s.project : ''),
@@ -1147,6 +1207,10 @@ connect();
 const sideEl = document.getElementById('side');
 let sel = null;              // key of the agent open in the panel
 let convo = { key: null, at: null, messages: null, private: false, busy: false };
+let portfolioProjectValue = '';
+let portfolioSessionValue = 'new';
+let portfolioBusy = false;
+let portfolioStatus = { state: '', text: '' };
 
 function statusColor(st) {
   return { thinking: 'var(--thinking)', tool: 'var(--tool)', typing: 'var(--typing)', waiting: 'var(--waiting)', error: 'var(--error)', done: 'var(--done)' }[st] || 'var(--faint)';
@@ -1223,6 +1287,7 @@ let rowsNow = false;
 function renderNow() { rowsNow = true; try { render(); } finally { rowsNow = false; } }
 function renderSide() {
   renderChips();
+  renderPortfolio();
   if (!state.full) return;
   syncFull();
   const now = Date.now() - state.skew;
@@ -1272,6 +1337,210 @@ function closeDetail() {
   sideEl.classList.remove('detail');
   document.getElementById('sideList').inert = false;
   document.getElementById('sideDetail').inert = true;
+}
+
+function renderPortfolio() {
+  const all = state.data.sessions.filter((s) => !s.subagent);
+  const byProject = new Map();
+  for (const s of all) {
+    const key = s.cwd || s.project || s.agent;
+    if (!byProject.has(key)) byProject.set(key, []);
+    byProject.get(key).push(s);
+  }
+  const active = all.filter((s) => ACTIVE.has(s.status)).length;
+  const needs = all.filter((s) => s.status === 'waiting' || s.status === 'error' || s.stuck).length;
+  const finished = all.filter((s) => s.status === 'done').length;
+  const attention = all.filter((s) => s.status === 'waiting' || s.status === 'error' || s.stuck)
+    .sort((a, b) => (a.lastEventAt || 0) - (b.lastEventAt || 0)).slice(0, 4);
+  const latest = all.filter((s) => s.lastEventAt).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 3);
+  const recentFinished = all.filter((s) => s.status === 'done')
+    .sort((a, b) => (b.lastEventAt || 0) - (a.lastEventAt || 0)).slice(0, 3);
+  const stats = `<div class="portfolio-stats"><span><b>${byProject.size}</b> ${esc(L.portfolio.projects)}</span>` +
+    `<span><b>${needs}</b> ${esc(L.portfolio.needs)}</span><span><b>${active}</b> ${esc(L.portfolio.working)}</span>` +
+    `<span><b>${finished}</b> ${esc(L.portfolio.finished)}</span></div>`;
+  const projectItems = [...byProject.entries()].sort((a, b) =>
+    String(a[1][0].project || a[0]).localeCompare(String(b[1][0].project || b[0])))
+    .map(([key, sessions]) => {
+      const label = sessions[0].project || key;
+      const projectActive = sessions.filter((s) => ACTIVE.has(s.status)).length;
+      const projectNeeds = sessions.filter((s) => s.status === 'waiting' || s.status === 'error' || s.stuck).length;
+      return `<button class="portfolio-item"${sessions[0].cwd ? ` data-portfolio-project="${esc(sessions[0].cwd)}" title="${esc(sessions[0].cwd)}"` : ''}>${esc(label)}` +
+        `<small>${sessions.length} · ${projectActive} ${esc(L.portfolio.working)} · ${projectNeeds} ${esc(L.portfolio.needs)}</small></button>`;
+    }).join('');
+  const activityItems = (rows, evidence, empty = L.portfolio.noProjects) => rows.length
+    ? rows.map((s) => {
+      const label = s.project || s.agent;
+      const detail = evidence(s);
+      return `<button class="portfolio-item" data-portfolio-session="${esc(s.key)}"${s.cwd ? ` title="${esc(s.cwd)}"` : ''}>${esc(label)}<small>${esc(detail)}</small></button>`;
+    }).join('')
+    : `<p class="portfolio-note">${esc(empty)}</p>`;
+  const recentItems = latest.length
+    ? latest.map((s) => `<button class="portfolio-item" data-portfolio-session="${esc(s.key)}"${s.cwd ? ` title="${esc(s.cwd)}"` : ''}>${esc(s.project || s.agent)}<small>${esc(L[s.status] || s.status)} · ${esc(hhmm(s.lastEventAt))}</small></button>`).join('')
+    : `<p class="portfolio-note">${esc(L.portfolio.noProjects)}</p>`;
+  const summaryHtml = `<h3>${esc(L.portfolio.title)}</h3>${stats}<h3>${esc(L.portfolio.projects)}</h3>` +
+    `<div class="portfolio-list">${projectItems || `<p class="portfolio-note">${esc(L.portfolio.noProjects)}</p>`}</div>` +
+    `<h3>${esc(L.portfolio.intervention)}</h3><div class="portfolio-list">${activityItems(attention, (s) => {
+      const evidence = s.stuck ? L.stuck(s.stuck) : s.status === 'waiting' ? L.waiting : (s.error || L.error);
+      return L.portfolio.suggestion(s.status, evidence);
+    }, L.portfolio.noAttention)}</div>` +
+    `<h3>${esc(L.portfolio.finished)}</h3><div class="portfolio-list">${activityItems(recentFinished, () => L.done)}</div>` +
+    `<h3>${esc(L.portfolio.changed)}</h3><div class="portfolio-list">${recentItems}</div>` +
+    (!byProject.size ? `<p class="portfolio-note">${esc(L.portfolio.noProjects)}</p>` : '');
+  const summary = document.getElementById('portfolioSummary');
+  if (summary.dataset.html !== summaryHtml) {
+    summary.innerHTML = summaryHtml;
+    summary.dataset.html = summaryHtml;
+  }
+
+  const composer = document.getElementById('portfolioComposer');
+  const form = document.getElementById('portfolioForm');
+  const projectSelect = document.getElementById('portfolioProject');
+  const targetSelect = document.getElementById('portfolioTarget');
+  const prompt = document.getElementById('portfolioPrompt');
+  const submit = document.getElementById('portfolioSubmit');
+  const controlAvailable = state.data.controlAvailable === true;
+  composer.hidden = !controlAvailable;
+  document.getElementById('portfolioRouteTitle').textContent = L.portfolio.route;
+  document.getElementById('portfolioProjectLabel').textContent = L.portfolio.project;
+  document.getElementById('portfolioProviderLabel').textContent = L.portfolio.provider;
+  document.getElementById('portfolioTargetLabel').textContent = L.portfolio.target;
+  document.getElementById('portfolioPromptLabel').textContent = L.portfolio.prompt;
+  document.getElementById('portfolioControlHint').textContent = state.control ? L.portfolio.controlNote : L.portfolio.enableNote;
+  document.getElementById('portfolioPrompt').placeholder = L.portfolio.placeholder;
+
+  const projectSessions = all.filter((s) => s.cwd && s.source !== 'magpie');
+  const projects = [...new Map(projectSessions.map((s) => [s.cwd, s.project || pathLabel(s.cwd)])).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  const projectLabelCounts = new Map();
+  for (const [, label] of projects) projectLabelCounts.set(label, (projectLabelCounts.get(label) || 0) + 1);
+  const projectOptions = projects.map(([cwd, label]) =>
+    `<option value="${esc(cwd)}" title="${esc(cwd)}">${esc(projectLabelCounts.get(label) > 1 ? `${label} (${cwd})` : label)}</option>`).join('');
+  if (projectSelect.dataset.options !== projectOptions) {
+    projectSelect.innerHTML = projectOptions;
+    projectSelect.dataset.options = projectOptions;
+  }
+  if (!projects.some(([cwd]) => cwd === portfolioProjectValue)) portfolioProjectValue = projects[0]?.[0] || '';
+  projectSelect.value = portfolioProjectValue;
+  const providerSelect = document.getElementById('portfolioProvider');
+  providerSelect.value = state.taskProvider;
+  const sessions = projectSessions.filter((s) => s.cwd === portfolioProjectValue && s.agent === state.taskProvider);
+  const targetOptions = `<option value="new">${esc(L.portfolio.newTask)} · ${esc(L.portfolio[state.taskProvider])}</option>` + sessions.map((s) =>
+    `<option value="${esc(s.key)}">${esc(sessionLabel(s))}</option>`).join('');
+  if (targetSelect.dataset.options !== targetOptions) {
+    targetSelect.innerHTML = targetOptions;
+    targetSelect.dataset.options = targetOptions;
+  }
+  if (portfolioSessionValue !== 'new' && !sessions.some((s) => s.key === portfolioSessionValue)) portfolioSessionValue = 'new';
+  targetSelect.value = portfolioSessionValue;
+  if (!prompt.dataset.initialized) {
+    prompt.value = '';
+    prompt.dataset.initialized = '1';
+  }
+  form.querySelectorAll('select, textarea').forEach((el) => { el.disabled = !state.control || portfolioBusy; });
+  submit.disabled = !state.control || portfolioBusy || !projects.length || !prompt.value.trim();
+  submit.textContent = portfolioSessionValue === 'new' ? L.portfolio.start : L.portfolio.followUp;
+  const statusEl = document.getElementById('portfolioStatus');
+  statusEl.dataset.state = portfolioStatus.state;
+  statusEl.textContent = portfolioStatus.text;
+  form.hidden = !projects.length;
+  document.getElementById('portfolioControlHint').textContent = !projects.length
+    ? L.portfolio.noProjects
+    : state.control ? L.portfolio.controlNote : L.portfolio.enableNote;
+}
+
+function pathLabel(folder) {
+  return folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
+}
+
+document.getElementById('portfolioProject').addEventListener('change', (event) => {
+  portfolioProjectValue = event.target.value;
+  portfolioSessionValue = 'new';
+  renderPortfolio();
+});
+document.getElementById('portfolioTarget').addEventListener('change', (event) => {
+  portfolioSessionValue = event.target.value;
+  renderPortfolio();
+});
+document.getElementById('portfolioPrompt').addEventListener('input', () => {
+  document.getElementById('portfolioSubmit').disabled = !state.control || portfolioBusy ||
+    !portfolioProjectValue || !document.getElementById('portfolioPrompt').value.trim();
+});
+document.getElementById('portfolioSummary').addEventListener('click', (event) => {
+  const row = event.target.closest('[data-portfolio-session]');
+  if (row) openDetail(row.dataset.portfolioSession);
+  const project = event.target.closest('[data-portfolio-project]');
+  if (project) {
+    portfolioProjectValue = project.dataset.portfolioProject;
+    renderPortfolio();
+  }
+});
+document.getElementById('portfolioForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const textarea = document.getElementById('portfolioPrompt');
+  const sessionKey = document.getElementById('portfolioTarget').value;
+  if (!state.control || !state.data.controlAvailable || !portfolioProjectValue || !textarea.value.trim() || portfolioBusy) return;
+  portfolioBusy = true;
+  portfolioStatus = { state: 'starting', text: L.portfolio.starting };
+  renderPortfolio();
+  try {
+    const response = await fetch('/api/coordinator/run', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-whatsmyagentdoing': 'control' },
+      body: JSON.stringify({
+        enabled: true,
+        provider: state.taskProvider,
+        mode: sessionKey === 'new' ? 'new' : 'followup',
+        project: portfolioProjectValue,
+        ...(sessionKey === 'new' ? {} : { sessionKey }),
+        prompt: textarea.value,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || `Request failed (${response.status})`);
+    if (result.status === 'launched') {
+      portfolioBusy = false;
+      portfolioStatus = { state: 'launched', text: L.portfolio.copilotLaunched };
+      renderPortfolio();
+      return;
+    }
+    portfolioStatus = { state: 'running', text: L.portfolio.running };
+    renderPortfolio();
+    pollPortfolioJob(result.id);
+  } catch (error) {
+    portfolioBusy = false;
+    portfolioStatus = { state: 'failed', text: `${L.portfolio.failed} ${error.message}` };
+    renderPortfolio();
+  }
+});
+
+async function pollPortfolioJob(id) {
+  let failures = 0;
+  while (portfolioBusy) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      const response = await fetch(`/api/coordinator/jobs/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      const job = await response.json();
+      if (!response.ok) throw new Error(job.error || `Request failed (${response.status})`);
+      if (job.status === 'completed' || job.status === 'failed') {
+        portfolioBusy = false;
+        portfolioStatus = {
+          state: job.status,
+          text: job.status === 'completed' ? L.portfolio.completed : `${L.portfolio.failed} ${job.error || ''}`.trim(),
+        };
+        renderPortfolio();
+        return;
+      }
+      failures = 0;
+    } catch (error) {
+      failures++;
+      if (failures >= 3) {
+        portfolioBusy = false;
+        portfolioStatus = { state: 'failed', text: `${L.portfolio.failed} ${error.message}` };
+        renderPortfolio();
+        return;
+      }
+    }
+  }
 }
 
 function renderDetail(scrollDown) {

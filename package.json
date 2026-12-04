@@ -42,6 +42,7 @@
     "build": "esbuild web/office3d.js --bundle --format=esm --minify --target=es2020 --outfile=public/office3d.js --legal-comments=eof",
     "start": "node bin/cli.js",
     "test:ui": "node tests/ui.cjs",
+    "test:coordinator": "node --test tests/coordinator.cjs",
     "test:watcher": "node --test tests/watcher.cjs tests/omp.cjs",
     "test:magpie": "node --test tests/magpie.cjs",
     "test:copilot": "node --test tests/copilot.cjs",
