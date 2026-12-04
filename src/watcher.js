@@ -237,6 +237,8 @@ class Watcher extends EventEmitter {
     this.failed = new Map();   // file -> retry-after time, for logs we couldn't read
     this.dshWarned = false;
     this.codexNames = new Map();
+    this.copilotTitles = new Map();
+    this.copilotTitleWarning = false;
     this.geminiProjects = new Map(); // tmp dir name -> project path
     this.geminiRegistryMtime = 0;
     this.codexIndexMtime = 0;
@@ -287,6 +289,42 @@ class Watcher extends EventEmitter {
       } catch {}
     }
     return true;
+  }
+
+  loadCopilotTitles() {
+    const config = process.platform === 'win32' ? process.env.APPDATA
+      : process.platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
+      : process.env.XDG_CONFIG_HOME || path.join(home, '.config');
+    if (!config) return false;
+    const file = path.join(config, 'Code', 'User', 'globalStorage', 'agent-host.db');
+    if (!statSafe(file)) return false;
+    let db;
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      db = new DatabaseSync(file, { readOnly: true });
+      db.exec('PRAGMA busy_timeout = 1000');
+      const titles = new Map();
+      for (const row of db.prepare('SELECT provider_data, metadata FROM chats_v2 WHERE tombstoned = 0').all()) {
+        const provider = JSON.parse(row.provider_data || '{}');
+        const metadata = JSON.parse(row.metadata || '{}');
+        if (typeof provider.sdkSessionId === 'string' && typeof metadata.data?.summary === 'string' && metadata.data.summary.trim()) {
+          titles.set(provider.sdkSessionId, metadata.data.summary.trim());
+        }
+      }
+      const changed = titles.size !== this.copilotTitles.size
+        || [...titles].some(([id, title]) => this.copilotTitles.get(id) !== title);
+      this.copilotTitles = titles;
+      this.copilotTitleWarning = false;
+      return changed;
+    } catch (e) {
+      if (!this.copilotTitleWarning) {
+        console.error(`Copilot chat titles unavailable: ${e.message}`);
+        this.copilotTitleWarning = true;
+      }
+      return false;
+    } finally {
+      if (db) db.close();
+    }
   }
 
   loadAntigravityHistory() {
@@ -368,6 +406,7 @@ class Watcher extends EventEmitter {
       this.candidates = [...claudeFiles(), ...codexFiles(since), ...geminiFiles(), ...copilotFiles(),
         ...clientFiles(CLIENT_DIRS, since), ...ompFiles(since, ompRoots), ...ompFiles(since, piRoots, 'pi'),
         ...antigravityFiles(since)];
+      if (this.loadCopilotTitles()) changed = true;
       // These have no file to tail, so they refresh with the walk.
       if (this.loadExternal(since)) changed = true;
     }
@@ -395,6 +434,12 @@ class Watcher extends EventEmitter {
     }
 
     for (const [file, t] of this.trackers) {
+      if (t.session.agent === 'copilot') {
+        const expired = !t.session.lastEventAt || t.session.lastEventAt < since;
+        if (expired !== !!t.expired) { t.expired = expired; changed = true; }
+        if (expired && t.session.mtime < since) { this.trackers.delete(file); changed = true; }
+        continue;
+      }
       const activity = OMP_LIKE.has(t.session.agent) ? Math.max(t.session.lastEventAt || 0, t.session.mtime || 0) : (t.session.lastEventAt || t.session.mtime || 0);
       if (activity < since) { this.trackers.delete(file); changed = true; }
     }
@@ -607,6 +652,8 @@ class Watcher extends EventEmitter {
     const out = [];
     for (const t of this.trackers.values()) {
       const s = t.session;
+      if (s.agent === 'copilot' && t.expired) continue;
+      if (s.agent === 'copilot') s.title = this.copilotTitles.get(s.id) || null;
       if (OMP_LIKE.has(s.agent)) {
         // Skip stray JSONL files and logs whose header isn't written yet.
         if (!s.sessionId || !s.cwd) continue;

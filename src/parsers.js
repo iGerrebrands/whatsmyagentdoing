@@ -445,14 +445,15 @@ function describeCopilotTool(tool, args = {}) {
 function applyCopilot(s, d) {
   if (!d || typeof d !== 'object') return;
   const data = d.data || d;
-  if (d.timestamp) stamp(s, d.timestamp);
+  if (['user.message', 'assistant.message', 'assistant.turn_start', 'assistant.turn_end',
+    'tool.execution_start', 'tool.execution_complete', 'tool.execution_error',
+    'session.task_complete', 'session.end'].includes(d.type)) stamp(s, d.timestamp);
   switch (d.type) {
     case 'session.start': {
       if (data.sessionId) s.sessionId = data.sessionId;
       if (data.context?.cwd) s.cwd = data.context.cwd;
       else if (data.context?.gitRoot) s.cwd = data.context.gitRoot;
       if (data.selectedModel) s.model = data.selectedModel;
-      if (data.startTime) stamp(s, data.startTime);
       return;
     }
     case 'user.message': {
@@ -484,6 +485,8 @@ function applyCopilot(s, d) {
       s.error = short(data.message || 'Tool error', 120);
       return;
     case 'session.end':
+    case 'session.task_complete':
+    case 'assistant.turn_end':
       set(s, 'done', null);
       return;
     default:

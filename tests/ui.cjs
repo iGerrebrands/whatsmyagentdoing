@@ -18,7 +18,7 @@ const clientsOnly = process.env.WMAD_UI_CLIENTS_ONLY === '1';
 const checks=[];
 const check=(name)=>{checks.push(name);console.log('PASS',name)};
 const sessions = [
- {key:'claude:one', id:'one', agent:'claude',project:'claude-project',status:'thinking'},
+ {key:'claude:one', id:'one', agent:'claude',project:'claude-project',title:'Fix the build',status:'thinking'},
  {key:'codex:two', id:'two', agent:'codex',project:'codex-project',status:'waiting'},
  {key:'gemini:three', id:'three', agent:'gemini',project:'gemini-project',status:'tool',activity:'Read: index.js'},
  {key:'omp:four', id:'real-omp-id', agent:'omp',project:'omp-project',status:'tool',activity:'read file.js',resumeCommand:"omp --cwd 'C:\\demo project\\O''Brien' --session-dir 'C:\\sessions' --resume 'real-omp-id'"},
@@ -83,6 +83,12 @@ async function drawnLogos(target) {
   const page=await context.newPage();await page.goto(base);await stable(page);
   assert.equal(await page.evaluate(()=>state.full&&document.body.classList.contains('full')),true,'full screen is the default');
   assert.equal(await page.locator('#side .srow').count()>0,true,'the agent panel lists the team');
+  assert.equal(await page.evaluate(()=>officeOpts.label(state.data.sessions.find(s=>s.key==='claude:one'))),'Fix the build');
+  assert.equal(await page.locator('#side .srow[data-key="claude:one"] .nm').innerText(),'Fix the build');
+  assert.equal(await page.evaluate(()=>officeOpts.label(state.data.sessions.find(s=>s.key==='codex:two'))),'codex-project');
+  await openAgent(page,'claude:one');
+  assert.match(await page.locator('#detailTitle').innerText(),/Fix the build/);
+  await backToList(page);
   check('full screen with the agent panel is the default');
   assert.equal(await page.locator('#fullBtn').count(),0,'there is no way back to the old layout');
   assert.equal(await page.locator('h1 [data-t]').innerText(),"What's my agent doing");
@@ -284,7 +290,7 @@ async function drawnLogos(target) {
    {key:'magpie:remote',id:'remote',agent:'magpie',agentName:'Magpie',source:'magpie',status:'idle',lastEventAt:Date.now()},
   ];
   await page.evaluate(s=>onData({now:Date.now(),sessions:s}),magpieSessions);
-  assert.equal(await page.locator('#side .srow[data-key="opencode:remote"] .nm').innerText(),'OpenCode');
+  assert.equal(await page.locator('#side .srow[data-key="opencode:remote"] .nm').innerText(),'Gateway task');
   assert.equal(await resumeOf(page,'opencode:remote'),null);
   assert.equal(await resumeOf(page,'omp:remote'),null);
   assert.ok(await resumeOf(page,'omp:four'));

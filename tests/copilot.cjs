@@ -45,6 +45,19 @@ test('Copilot replies never include tool arguments, and deep content is bounded'
   applyCopilot(s, ev('unknown.event'));
 });
 
+test('Copilot background events do not refresh chat activity', () => {
+  const s = newSession('copilot', 'abc', null);
+  applyCopilot(s, ev('session.start', { startTime: new Date(NOW).toISOString() }));
+  assert.equal(s.lastEventAt, null);
+  applyCopilot(s, ev('user.message', { content: 'Work' }, NOW - 30 * 3600000));
+  applyCopilot(s, ev('assistant.turn_end', {}, NOW - 29 * 3600000));
+  assert.equal(s.status, 'done');
+  applyCopilot(s, ev('session.warning', {}, NOW));
+  applyCopilot(s, ev('session.resume', {}, NOW));
+  assert.equal(s.lastEventAt, NOW - 29 * 3600000);
+  assert.equal(s.status, 'done');
+});
+
 test('Copilot sessions are discovered from session-state and labeled by workspace', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -69,4 +82,78 @@ test('Copilot sessions are discovered from session-state and labeled by workspac
   assert.equal(rows[0].agent, 'copilot');
   assert.equal(rows[0].project, 'app');
   assert.equal(rows[0].status, 'thinking');
+});
+
+test('Copilot stale chats stay hidden after background writes and reappear on new activity', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-stale-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(__dirname, '../src/watcher.js');
+  const mod = { exports: {} };
+  let now = NOW;
+  class Clock extends Date { static now() { return now; } }
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: mod, Buffer, Date: Clock, process: { env: {} }, console, setInterval, clearInterval,
+    require: name => name === 'os' ? { homedir: () => root } : createRequire(file)(name),
+  }, { filename: file });
+  const log = path.join(root, '.copilot/session-state/abc/events.jsonl');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const append = (...events) => fs.appendFileSync(log, events.map(x => JSON.stringify(x)).join('\n') + '\n');
+  append(ev('session.start', { sessionId: 'abc', context: { cwd: '/work/app' } }, NOW - 31 * 3600000),
+    ev('user.message', { content: 'Old chat' }, NOW - 30 * 3600000),
+    ev('assistant.turn_end', {}, NOW - 29 * 3600000),
+    ev('session.resume'));
+  const w = new mod.exports.Watcher();
+  w.tick();
+  assert.equal(w.sessions().length, 0, 'a recently rewritten log does not make an old chat active');
+  append(ev('session.warning'));
+  w.tick();
+  assert.equal(w.sessions().length, 0, 'background events keep the old chat hidden');
+  append(ev('user.message', { content: 'New work' }));
+  w.tick();
+  assert.equal(w.sessions().length, 1, 'a new message makes the chat visible again');
+  assert.equal(w.sessions()[0].status, 'thinking');
+  append(ev('session.task_complete'));
+  w.tick();
+  assert.equal(w.sessions()[0].status, 'done');
+  now += 25 * 3600000;
+  append(ev('session.warning', {}, now));
+  w.tick();
+  assert.equal(w.sessions().length, 0, 'a visible chat expires even if background events continue');
+});
+
+test('VS Code chat titles use the SDK session ID and update on rename', t => {
+  let DatabaseSync;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch { t.skip('node:sqlite is unavailable'); return; }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-titles-'));
+  const dbPath = path.join(root, 'Code', 'User', 'globalStorage', 'agent-host.db');
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE chats_v2 (provider_data TEXT, metadata TEXT, tombstoned INTEGER)');
+  const insert = db.prepare('INSERT INTO chats_v2 VALUES (?, ?, ?)');
+  insert.run(JSON.stringify({ sdkSessionId: 'abc' }), JSON.stringify({ data: { summary: 'First title' } }), 0);
+  insert.run(JSON.stringify({ sdkSessionId: 'other' }), JSON.stringify({ data: { summary: 'Deleted' } }), 1);
+
+  const file = path.join(__dirname, '../src/watcher.js');
+  const mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: mod, Buffer, Date, process: { env: { APPDATA: root }, platform: 'win32' }, console, setInterval, clearInterval,
+    require: name => name === 'os' ? { homedir: () => root } : createRequire(file)(name),
+  }, { filename: file });
+  const log = path.join(root, '.copilot/session-state/abc/events.jsonl');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  fs.writeFileSync(log, [ev('session.start', { context: { cwd: '/work/app' } }),
+    ev('user.message', { content: 'Work' })].map(x => JSON.stringify(x)).join('\n') + '\n');
+  const w = new mod.exports.Watcher();
+  w.tick();
+  assert.equal(w.sessions()[0].title, 'First title');
+  db.prepare('UPDATE chats_v2 SET metadata = ? WHERE tombstoned = 0')
+    .run(JSON.stringify({ data: { summary: 'Renamed chat' } }));
+  w.lastScan = 0;
+  w.tick();
+  assert.equal(w.sessions()[0].title, 'Renamed chat');
+  db.prepare('UPDATE chats_v2 SET tombstoned = 1').run();
+  w.lastScan = 0;
+  w.tick();
+  assert.equal(w.sessions()[0].title, null);
 });

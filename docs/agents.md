@@ -8,7 +8,7 @@ No hooks, no config, no API keys. Every supported agent already writes its messa
 - Codex: `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`. Date folders record when a chat started; discovery checks all dates and uses log modification times to find recently active chats, including months-old conversations. Inactive log contents are not read.
 - Gemini CLI: `~/.gemini/tmp/<project>/chats/session-*.jsonl` (project paths from `~/.gemini/projects.json`)
 - Antigravity CLI: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript.jsonl`, with folders from `history.jsonl` and titles from `annotations/`. Override with `ANTIGRAVITY_HOME`. Subagents appear under their parent; Resume uses `agy --conversation`.
-- Copilot CLI: `~/.copilot/session-state/<session>/events.jsonl`
+- Copilot CLI and VS Code agent sessions: `~/.copilot/session-state/<session>/events.jsonl`. The activity window follows conversation, turn and tool events, not background warnings or session resumes. VS Code chat titles are read from its local agent-host database when available (requires Node.js 22.13+); otherwise labels fall back to the workspace.
 - Kimi Code: `~/.kimi-code/sessions/<project>/<session>/agents/<agent>/wire.jsonl`, with names and folders from `state.json`
 - DSH: `~/.dsh/sessions/<project>/<session>/session[.vN].jsonl[.zstd]`; only the latest format in a session folder is read
 - Grok Build: `~/.grok/sessions/<project>/<session>/updates.jsonl`, with metadata from `summary.json`
