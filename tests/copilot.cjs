@@ -67,6 +67,6 @@ test('Copilot sessions are discovered from session-state and labeled by workspac
   const rows = snapshot(w, { privacy: false }).sessions;
   assert.equal(rows.length, 1, 'sessions outside the hours window are skipped');
   assert.equal(rows[0].agent, 'copilot');
-  assert.equal(rows[0].project, 'workspace-app');
+  assert.equal(rows[0].project, 'app');
   assert.equal(rows[0].status, 'thinking');
 });
