@@ -157,6 +157,36 @@ test('Copilot stale chats stay hidden after background writes and reappear on ne
   assert.equal(w.sessions().length, 0, 'a visible chat expires even if background events continue');
 });
 
+test('deleted Copilot logs are removed even after the discovery scan drops them', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-deleted-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(__dirname, '../src/watcher.js');
+  const mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: mod, Buffer, Date, process: { env: {} }, console, setInterval, clearInterval,
+    require: name => name === 'os' ? { homedir: () => root } : createRequire(file)(name),
+  }, { filename: file });
+  const log = path.join(root, '.copilot/session-state/abc/events.jsonl');
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const createLog = () => fs.writeFileSync(log, JSON.stringify(ev('user.message', { content: 'Work' })) + '\n');
+  createLog();
+  const w = new mod.exports.Watcher();
+  let changes = 0;
+  w.on('change', () => changes++);
+  w.tick();
+  assert.equal(w.sessions().length, 1);
+  fs.unlinkSync(log);
+  w.lastScan = 0;
+  const before = changes;
+  w.tick();
+  assert.equal(w.sessions().length, 0);
+  assert.ok(changes > before, 'deletion is published to connected clients');
+  createLog();
+  w.lastScan = 0;
+  w.tick();
+  assert.equal(w.sessions().length, 1, 'a recreated log can be discovered again');
+});
+
 test('VS Code chat titles use the SDK session ID and update on rename', t => {
   let DatabaseSync;
   try { ({ DatabaseSync } = require('node:sqlite')); } catch { t.skip('node:sqlite is unavailable'); return; }
@@ -192,4 +222,76 @@ test('VS Code chat titles use the SDK session ID and update on rename', t => {
   w.lastScan = 0;
   w.tick();
   assert.equal(w.sessions()[0].title, null);
+});
+
+test('VS Code archived sessions and chats leave the office and return when unarchived', t => {
+  let DatabaseSync;
+  try { ({ DatabaseSync } = require('node:sqlite')); } catch { t.skip('node:sqlite is unavailable'); return; }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-archive-'));
+  const dbPath = path.join(root, 'Code', 'User', 'globalStorage', 'agent-host.db');
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  t.after(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
+  db.exec(`CREATE TABLE chats_v2 (owner_session_uri TEXT, provider_data TEXT, metadata TEXT, archived INTEGER, tombstoned INTEGER);
+    CREATE TABLE session_state_values (session_uri TEXT, key TEXT, value TEXT)`);
+  const insert = db.prepare('INSERT INTO chats_v2 VALUES (?, ?, ?, ?, ?)');
+  for (const [id, owner] of [['main', 'owner'], ['child', 'owner'], ['other', 'other']]) {
+    insert.run(owner, JSON.stringify({ sdkSessionId: id }), '{}', 0, 0);
+  }
+  insert.run('deleted', JSON.stringify({ sdkSessionId: 'cli' }), '{}', 1, 1);
+  const state = db.prepare('INSERT INTO session_state_values VALUES (?, ?, ?)');
+  state.run('owner', 'isArchived', 'true');
+
+  const file = path.join(__dirname, '../src/watcher.js');
+  const mod = { exports: {} };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
+    module: mod, Buffer, Date, process: { env: { APPDATA: root }, platform: 'win32' }, console, setInterval, clearInterval,
+    require: name => name === 'os' ? { homedir: () => root } : createRequire(file)(name),
+  }, { filename: file });
+  for (const id of ['main', 'child', 'other', 'cli']) {
+    const log = path.join(root, '.copilot/session-state', id, 'events.jsonl');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.writeFileSync(log, [ev('session.start'), ev('user.message', { content: 'Work' }),
+      ev('assistant.turn_end')].map(x => JSON.stringify(x)).join('\n') + '\n');
+  }
+  const w = new mod.exports.Watcher();
+  let changes = 0;
+  w.on('change', () => changes++);
+  const refresh = () => { w.lastScan = 0; w.tick(); };
+  const row = id => snapshot(w, {}).sessions.find(s => s.id === id);
+  refresh();
+  assert.equal(row('main').closed, true);
+  assert.equal(row('child').closed, true);
+  assert.notEqual(row('other').closed, true);
+  assert.notEqual(row('cli').closed, true, 'unrelated CLI sessions are not treated as archived');
+
+  db.prepare("UPDATE session_state_values SET value = '' WHERE session_uri = 'owner'").run();
+  db.prepare("UPDATE chats_v2 SET archived = 1 WHERE provider_data = ?").run(JSON.stringify({ sdkSessionId: 'child' }));
+  const before = changes;
+  refresh();
+  assert.ok(changes > before, 'archive-only changes are published');
+  assert.notEqual(row('main').closed, true);
+  assert.equal(row('child').closed, true, 'an archived nested chat stays closed');
+
+  db.prepare('UPDATE chats_v2 SET archived = 0').run();
+  refresh();
+  assert.notEqual(row('child').closed, true);
+  const mainLog = path.join(root, '.copilot/session-state/main/events.jsonl');
+  fs.appendFileSync(mainLog, JSON.stringify(ev('session.shutdown')) + '\n');
+  w.tick();
+  assert.notEqual(row('main').closed, true, 'SDK shutdown does not close an open VS Code chat');
+  assert.equal(row('main').status, 'done');
+  db.prepare("UPDATE session_state_values SET value = 'true' WHERE session_uri = 'owner'").run();
+  refresh();
+  assert.equal(row('main').closed, true, 'archiving still sends the person home after SDK shutdown');
+  fs.appendFileSync(mainLog, JSON.stringify(ev('session.resume')) + '\n');
+  w.tick();
+  assert.equal(row('main').closed, true, 'SDK resume does not reopen an archived VS Code chat');
+  db.prepare("UPDATE session_state_values SET value = '' WHERE session_uri = 'owner'").run();
+  refresh();
+  assert.notEqual(row('main').closed, true);
+  fs.appendFileSync(path.join(root, '.copilot/session-state/cli/events.jsonl'),
+    JSON.stringify(ev('session.shutdown')) + '\n');
+  w.tick();
+  assert.equal(row('cli').closed, true, 'CLI-only sessions retain log-driven shutdown behavior');
 });

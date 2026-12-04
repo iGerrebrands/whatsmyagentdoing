@@ -36,9 +36,13 @@ out. Both databases are opened read-only, and Resume buttons use
 The office legend follows the current sessions and client/subagent filters:
 clients appear when present and disappear when no matching sessions remain.
 
-For Copilot, a `session.shutdown` or `session.end` event sends the person home
-while the session remains in the history panel. A resumed session returns to
-the office. A completed task alone does not close the session.
+For Copilot CLI, a `session.shutdown` or `session.end` event sends the person
+home while the session remains in the history panel; resuming brings it back.
+For VS Code, the local agent-host database's archive state is authoritative
+when available (Node.js 22.13+): open chats stay in the office even during SDK
+shutdowns and resumes, while archived sessions and chats leave until
+unarchived. Deleted Copilot logs are removed from the office and history
+panel. A completed task alone does not close a session.
 
 Kimi's `turn.ended` / `agent.turn.ended`, DSH's `turn/end` and Grok's
 `turn_completed` drive completed, interrupted and failed states. Individual

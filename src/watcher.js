@@ -238,6 +238,8 @@ class Watcher extends EventEmitter {
     this.dshWarned = false;
     this.codexNames = new Map();
     this.copilotTitles = new Map();
+    this.copilotArchived = new Set();
+    this.copilotOpen = new Set();
     this.copilotTitleWarning = false;
     this.geminiProjects = new Map(); // tmp dir name -> project path
     this.geminiRegistryMtime = 0;
@@ -304,6 +306,8 @@ class Watcher extends EventEmitter {
       db = new DatabaseSync(file, { readOnly: true });
       db.exec('PRAGMA busy_timeout = 1000');
       const titles = new Map();
+      const archived = new Set();
+      const open = new Set();
       for (const row of db.prepare('SELECT provider_data, metadata FROM chats_v2 WHERE tombstoned = 0').all()) {
         const provider = JSON.parse(row.provider_data || '{}');
         const metadata = JSON.parse(row.metadata || '{}');
@@ -311,9 +315,31 @@ class Watcher extends EventEmitter {
           titles.set(provider.sdkSessionId, metadata.data.summary.trim());
         }
       }
+      const columns = new Set(db.prepare('PRAGMA table_info(chats_v2)').all().map((column) => column.name));
+      const hasSessionState = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_state_values'").get();
+      if (columns.has('archived') && columns.has('owner_session_uri')) {
+        const sessionState = hasSessionState
+          ? "LEFT JOIN session_state_values s ON s.session_uri = c.owner_session_uri AND s.key = 'isArchived'"
+          : '';
+        const sessionArchived = hasSessionState ? 's.value' : 'NULL';
+        for (const row of db.prepare(`SELECT c.provider_data, c.archived, ${sessionArchived} AS session_archived
+          FROM chats_v2 c ${sessionState} WHERE c.tombstoned = 0`).all()) {
+          const provider = JSON.parse(row.provider_data || '{}');
+          if (typeof provider.sdkSessionId === 'string') {
+            if (row.archived === 1 || row.session_archived === 'true') archived.add(provider.sdkSessionId);
+            else open.add(provider.sdkSessionId);
+          }
+        }
+      }
       const changed = titles.size !== this.copilotTitles.size
-        || [...titles].some(([id, title]) => this.copilotTitles.get(id) !== title);
+        || [...titles].some(([id, title]) => this.copilotTitles.get(id) !== title)
+        || archived.size !== this.copilotArchived.size
+        || [...archived].some((id) => !this.copilotArchived.has(id))
+        || open.size !== this.copilotOpen.size
+        || [...open].some((id) => !this.copilotOpen.has(id));
       this.copilotTitles = titles;
+      this.copilotArchived = archived;
+      this.copilotOpen = open;
       this.copilotTitleWarning = false;
       return changed;
     } catch (e) {
@@ -435,6 +461,7 @@ class Watcher extends EventEmitter {
 
     for (const [file, t] of this.trackers) {
       if (t.session.agent === 'copilot') {
+        if (!statSafe(file)) { this.trackers.delete(file); changed = true; continue; }
         const expired = !t.session.lastEventAt || t.session.lastEventAt < since;
         if (expired !== !!t.expired) { t.expired = expired; changed = true; }
         if (expired && t.session.mtime < since) { this.trackers.delete(file); changed = true; }
@@ -654,6 +681,14 @@ class Watcher extends EventEmitter {
       const s = t.session;
       if (s.agent === 'copilot' && t.expired) continue;
       if (s.agent === 'copilot') s.title = this.copilotTitles.get(s.id) || null;
+      if (s.agent === 'copilot' && (this.copilotArchived.has(s.id) || this.copilotArchived.has(s.sessionId))) {
+        out.push({ ...s, closed: true });
+        continue;
+      }
+      if (s.agent === 'copilot' && (this.copilotOpen.has(s.id) || this.copilotOpen.has(s.sessionId))) {
+        out.push({ ...s, closed: false });
+        continue;
+      }
       if (OMP_LIKE.has(s.agent)) {
         // Skip stray JSONL files and logs whose header isn't written yet.
         if (!s.sessionId || !s.cwd) continue;

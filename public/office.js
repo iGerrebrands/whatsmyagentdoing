@@ -1482,9 +1482,8 @@
           top = y - 22 - jump;
         }
       } else if (p.mode === 'wander') {
-        const justDone = st === 'done' && Date.now() - (s.lastEventAt || 0) < 3 * 60_000;
         const dozing = at.act === 'nap' || (st === 'idle' && (at.act === 'couch' || at.act === 'beanbag' || (p.poi && p.poi.sleepy)));
-        if (justDone) {
+        if (st === 'done') {
           c.fillStyle = STATUS_COLOR.done;
           c.beginPath(); c.arc(x, y - 10, 7, 0, Math.PI * 2); c.fill();
           c.fillStyle = '#fff'; c.font = font(800, 9); c.fillText('✓', x, y - 9.5); c.font = font(600, 10);
@@ -1517,7 +1516,6 @@
       if (!s.subagent || hover) {
         const alpha = p.mode === 'work' || hover ? 1 : 0.7;
         pill(this.label(s), pal.text, pal.tagBg, top - 11, alpha, true);
-        // The session title sits in a smaller, quieter tag above the name.
         const sub = this.subLabel(s);
         if (sub) {
           c.font = font(500, 9);

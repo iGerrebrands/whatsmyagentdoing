@@ -57,7 +57,9 @@ He cycles through twelve remarks, including "It is what it is!", "Du Bist Gut Ge
 | Done | turn finished, with the last reply |
 | Interrupted / Error / Idle | |
 
-**The side panel** groups sessions into **Needs you → Working → Finished**. Click one to see its model, folder, today's usage, how full its context window is, a copy button for the resume command, and its recent conversation (your messages, its replies and the tools it ran). Session titles also float above the agents in the office; turn them off in **Settings → Session titles**.
+Completed agents keep their checkmark in both 2D and 3D until their status changes.
+
+**The side panel** groups sessions into **Needs you → Working → Finished**. Click one to see its model, folder, today's usage, how full its context window is, a copy button for the resume command, and its recent conversation (your messages, its replies and the tools it ran). Agents use the chat title as their main label and show the workspace in a smaller tag by default in both 2D and 3D. **Settings → Session titles** controls the smaller tag; saved preferences are preserved.
 
 **Alerts.** When an agent needs you, the page can send a browser notification and play a short chime (**Settings → Sound**). A tool that runs for more than 10 minutes, or thinking that goes silent for 8, is flagged as *No progress*, so a hung command doesn't cost you an hour.
 
