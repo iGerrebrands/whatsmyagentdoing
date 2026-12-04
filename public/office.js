@@ -493,6 +493,7 @@
     // ------------------------------------------------------------ sessions → people
 
     update(sessions) {
+      sessions = sessions.filter((s) => !s.closed);
       const working = sessions.filter((s) => WORKING.has(s.status));
       const off = sessions
         .filter((s) => !WORKING.has(s.status))

@@ -450,13 +450,18 @@ function applyCopilot(s, d) {
     'session.task_complete', 'session.end'].includes(d.type)) stamp(s, d.timestamp);
   switch (d.type) {
     case 'session.start': {
+      s.closed = false;
       if (data.sessionId) s.sessionId = data.sessionId;
       if (data.context?.cwd) s.cwd = data.context.cwd;
       else if (data.context?.gitRoot) s.cwd = data.context.gitRoot;
       if (data.selectedModel) s.model = data.selectedModel;
       return;
     }
+    case 'session.resume':
+      s.closed = false;
+      return;
     case 'user.message': {
+      s.closed = false;
       const text = clean(extractCopilotText(data.content ?? data.transformedContent ?? data.prompt));
       if (text) s.prompt = text;
       s.turnStartedAt = d.timestamp ? Date.parse(d.timestamp) : s.turnStartedAt;
@@ -485,9 +490,15 @@ function applyCopilot(s, d) {
       s.error = short(data.message || 'Tool error', 120);
       return;
     case 'session.end':
+      set(s, 'done', null);
+      s.closed = true;
+      return;
     case 'session.task_complete':
     case 'assistant.turn_end':
       set(s, 'done', null);
+      return;
+    case 'session.shutdown':
+      s.closed = true;
       return;
     default:
       return;

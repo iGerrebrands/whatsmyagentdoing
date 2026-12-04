@@ -422,6 +422,25 @@ async function managerIntervalChecks(page) {
   assert.notDeepEqual(await rowKeys(page),before,'and catch up once it leaves');
   await page.evaluate(s=>onData({now:Date.now(),sessions:s}),magpieSessions);
   check('Magpie clients reuse the agent panel, filters, idle visibility and both offices without invalid resume commands');
+  const copilotDone = {key:'copilot:closed',id:'closed',agent:'copilot',status:'done',project:'copilot-project',lastEventAt:Date.now()};
+  for (const quality of ['mid','high']) {
+   await page.click(`#qualSeg [data-v=${quality}]`);
+   await page.waitForFunction(q=>officeKind.startsWith(q)&&office.framesShown>4&&(q!=='high'||office.loaded),quality);
+   await page.evaluate(s=>{state.agents=[];onData({now:Date.now(),sessions:[s]})},copilotDone);
+   assert.equal(await page.evaluate(()=>office.people.get('copilot:closed')?.mode),'wander');
+   await page.evaluate(s=>onData({now:Date.now(),sessions:[{...s,closed:true}]}),copilotDone);
+   assert.equal(await page.evaluate(()=>office.people.get('copilot:closed')?.leaving),true);
+   assert.equal(await page.locator('#side .srow[data-key="copilot:closed"]').count(),1);
+   await page.evaluate(()=>{for(let i=0;i<4000&&office.people.has('copilot:closed');i++) office.step(0.05)});
+   assert.equal(await page.evaluate(()=>office.people.has('copilot:closed')),false);
+   await page.evaluate(s=>onData({now:Date.now(),sessions:[{...s,closed:true}]}),copilotDone);
+   assert.equal(await page.evaluate(()=>office.people.has('copilot:closed')),false);
+   await page.evaluate(s=>onData({now:Date.now(),sessions:[s]}),copilotDone);
+   assert.equal(await page.evaluate(()=>office.people.get('copilot:closed')?.mode),'wander');
+   await page.evaluate(s=>{onData({now:Date.now(),sessions:[{...s,closed:true}]});onData({now:Date.now(),sessions:[s]})},copilotDone);
+   assert.equal(await page.evaluate(()=>!office.people.get('copilot:closed')?.leaving),true);
+  }
+  check('closed Copilot sessions leave both offices and return when resumed');
   const nativeClients = [
    {key:'kimi:one',id:'one',sessionId:'one',agent:'kimi',status:'thinking',cwd:'/demo/kimi'},
    {key:'dsh:two',id:'two',agent:'dsh',status:'waiting',activity:'Shell',cwd:'/demo/dsh'},
