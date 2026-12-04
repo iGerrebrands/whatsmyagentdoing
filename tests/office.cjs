@@ -52,3 +52,24 @@ test('completed agents retain their checkmark after three minutes and lose it on
   renderer.bubble(person, { x: 100, y: 100 });
   assert.ok(!texts.includes('\u2713'), 'a session that is no longer done has no checkmark');
 });
+
+test('off-duty agents choose available desks more often and sit there', () => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/office.js'), 'utf8'), {
+    window, Image: class {}, Math: Object.assign(Object.create(Math), { random: () => 0.6 }),
+  });
+  const renderer = Object.create(window.Office.prototype);
+  const desk = { seat: { x: 2, y: 3 }, side: 'n' };
+  Object.assign(renderer, {
+    plan: { noNap: false, desks: [desk], pois: [{ x: 5, y: 6, act: 'coffee' }] },
+    deskOf: new Map(),
+    goTo(person, target) { person.path = []; person.x = target.x; person.y = target.y; },
+  });
+  const person = { key: 'agent:done', s: { status: 'done' }, path: [], poi: null, napDesk: null };
+
+  renderer.wander(person, 0);
+
+  assert.equal(person.poi.desk, desk);
+  assert.equal(person.poi.act, 'nap');
+  assert.equal(desk.napper, person.key);
+});
