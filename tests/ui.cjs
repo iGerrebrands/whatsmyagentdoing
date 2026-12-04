@@ -96,10 +96,10 @@ async function managerChecks(page) {
    lightSkin: paints.includes('#f7dcc7'), blackHair: paints.includes('#1c1c1c'), noGlasses: !glasses.length,
   };
  });
- assert.equal(result.name, 'Richard');
+ assert.equal(result.name, 'Coordinator');
  for (const key of ['moved','walkable','rotates','quietWhenEmpty','persists','noDesk','noSession','lightSkin','blackHair','noGlasses']) assert.equal(result[key], true, key);
  assert.equal(result.count, 1);
- assert.equal(result.texts[0], 'Richard');
+ assert.equal(result.texts[0], 'Coordinator');
  assert.equal(result.texts.slice(1).join(' ').replace(/\s/g, ''), result.quote.replace(/\s/g, ''));
  assert.equal(await page.locator('#side .srow[data-key="office:richard"]').count(), 0);
 }
@@ -149,6 +149,78 @@ async function managerIntervalChecks(page) {
  assert.equal(result.onDue.every(Boolean), true, 'finished, idle and interrupted agents do not stall the timer');
  assert.equal(result.quietWhenEmpty, true);
 }
+async function portfolioChecks(page) {
+ const copilotSession={key:'copilot:copilot-one',id:'copilot-one',sessionId:'copilot-resume-id',agent:'copilot',project:'claude-project',cwd:'/demo/claude-project',title:'Copilot task',status:'done',lastEventAt:Date.now()};
+ const waitingAndStuck = [
+  ...sessions,
+  { ...sessions[0], key:'claude:stuck', id:'stuck', status:'tool', stuck:12, lastEventAt:Date.now()-12*60_000 },
+  copilotSession,
+ ];
+ await page.evaluate(s=>onData({now:Date.now(),sessions:s,controlAvailable:true}),waitingAndStuck);
+ const briefing=await page.locator('#portfolioSummary').innerText();
+ assert.match(briefing,/claude-project/);
+ assert.match(briefing,/Needs attention/);
+ assert.match(briefing,/No progress for 12 min/);
+ assert.match(briefing,/Consider checking/);
+ assert.match(briefing,/Recent changes/i);
+ assert.equal(await page.locator('#portfolioControlToggle').evaluate(el=>!el.hidden),true);
+ assert.equal(await page.locator('#portfolioControl').isChecked(),false,'control is off by default');
+ assert.equal(await page.locator('#portfolioProvider').inputValue(),'copilot','Copilot is the default task provider');
+ await openSettings(page);
+ assert.equal(await page.locator('#portfolioControlLabel').innerText(),'Allow coordinator task control');
+ const controlNote=await page.locator('#portfolioControlNote').textContent();
+ assert.match(controlNote,/Copilot CLI/);
+ assert.match(controlNote,/Claude Code/);
+ await page.check('#portfolioControl');await page.keyboard.press('Escape');
+ await page.locator('#portfolioSummary [data-portfolio-project="/demo/claude-project"]').click();
+ assert.equal(await page.locator('#portfolioProject').inputValue(),'/demo/claude-project');
+ await page.locator('#portfolioProject').selectOption('/demo/codex-project');
+ assert.deepEqual(await page.locator('#portfolioTarget option').evaluateAll(options=>options.map(o=>o.value)),['new'],
+  'a project seen through a view-only integration can still start a new Claude task');
+ await page.locator('#portfolioProject').selectOption('/demo/claude-project');
+ await page.evaluate(() => {
+  window.__controlRequests=[];
+  const nativeFetch=window.fetch.bind(window);
+  window.fetch=async (url,options={})=>{
+   const route=String(url);
+   if(route==='/api/coordinator/run'){
+    const body=JSON.parse(options.body);window.__controlRequests.push(body);
+    return new Response(JSON.stringify({ok:true,id:'12345678-1234-1234-1234-123456789012',status:body.provider==='copilot'?'launched':'running'}),{status:202});
+   }
+   if(route.startsWith('/api/coordinator/jobs/'))
+    return new Response(JSON.stringify({id:'12345678-1234-1234-1234-123456789012',status:'completed',exitCode:0}),{status:200});
+   return nativeFetch(url,options);
+  };
+ });
+ await page.locator('#portfolioPrompt').fill('Add a focused test');
+ await page.locator('#portfolioSubmit').click();
+ await page.waitForFunction(()=>document.getElementById('portfolioStatus').textContent.includes('Opened Copilot in a new terminal'),null,{timeout:5000});
+ let sent=await page.evaluate(()=>window.__controlRequests[0]);
+ assert.equal(sent.mode,'new');
+ assert.equal(sent.provider,'copilot');
+ assert.equal(sent.project,'/demo/claude-project');
+ assert.equal(sent.prompt,'Add a focused test');
+ await page.locator('#portfolioTarget').selectOption('copilot:copilot-one');
+ await page.locator('#portfolioPrompt').fill('Continue the same work');
+ await page.locator('#portfolioSubmit').click();
+ await page.waitForFunction(()=>document.getElementById('portfolioStatus').textContent.includes('Opened Copilot in a new terminal'),null,{timeout:5000});
+ sent=await page.evaluate(()=>window.__controlRequests[1]);
+ assert.equal(sent.mode,'followup');
+ assert.equal(sent.provider,'copilot');
+ assert.equal(sent.sessionKey,'copilot:copilot-one');
+ assert.equal(sent.project,'/demo/claude-project');
+ assert.equal(sent.prompt,'Continue the same work');
+ await page.locator('#portfolioProvider').selectOption('claude');
+ await page.locator('#portfolioTarget').selectOption('claude:one');
+ await page.locator('#portfolioPrompt').fill('Continue Claude work');
+ await page.locator('#portfolioSubmit').click();
+ await page.waitForFunction(()=>document.getElementById('portfolioStatus').textContent==='Claude Code finished.',null,{timeout:5000});
+ sent=await page.evaluate(()=>window.__controlRequests[2]);
+ assert.equal(sent.provider,'claude');
+ assert.equal(sent.sessionKey,'claude:one');
+ await page.evaluate(s=>onData({now:Date.now(),sessions:s,controlAvailable:false}),sessions);
+ assert.equal(await page.locator('#portfolioControlToggle').evaluate(el=>el.hidden),true,'control is unavailable in view-only mode');
+}
 (async()=>{
  const watcher = new DemoWatcher().start();
  const server = createServer(watcher, { demo: true, privacy: false });
@@ -160,7 +232,11 @@ async function managerIntervalChecks(page) {
   const translations = { window: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/i18n.js'), 'utf8'), translations);
   const keys = Object.keys(translations.window.I18N.en).sort();
-  for (const lang of Object.values(translations.window.I18N)) assert.deepEqual(Object.keys(lang).sort(), keys);
+  const portfolioKeys = Object.keys(translations.window.I18N.en.portfolio).sort();
+  for (const lang of Object.values(translations.window.I18N)) {
+   assert.deepEqual(Object.keys(lang).sort(), keys);
+   assert.deepEqual(Object.keys(lang.portfolio).sort(), portfolioKeys);
+  }
   assert.equal(translations.window.i18nFromBrowser(['ru-RU', 'en-US']), 'ru');
   check('all locales provide every UI string and ru-RU maps to Russian');
   browser=await chromium.launch({headless:process.env.WMAD_HEADED !== '1',channel:'chrome',ignoreDefaultArgs:['--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding'],args:['--window-size=1280,960']});
@@ -174,6 +250,8 @@ async function managerIntervalChecks(page) {
   const page=await context.newPage();await page.goto(base);await stable(page);
   await managerChecks(page);
   await managerIntervalChecks(page);
+  await portfolioChecks(page);
+  check('Richard briefs cross-project activity with evidence and routes opt-in Copilot or Claude tasks');
   check('Richard shouts after 2 seconds, then every 12–22 seconds even when agents finish or become idle');
   check('Richard patrols and rotates readable remarks in 2D without becoming a session or taking a desk');
   assert.equal(await page.evaluate(()=>state.full&&document.body.classList.contains('full')),true,'full screen is the default');

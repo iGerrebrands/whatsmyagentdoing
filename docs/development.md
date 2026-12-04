@@ -13,6 +13,10 @@ including concurrent tools, approvals, explicit turn endings, metadata
 changes, forks, subagents and DSH compressed-log recovery. Compressed checks
 need either Node's zstd support or the `zstd` executable.
 
+`npm run test:coordinator` checks the coordinator's opt-in Claude Code and Copilot CLI
+task control, project/session scoping, resume context and launch failures
+without starting a real agent.
+
 `npm run test:copilot` checks Copilot CLI parsing and discovery. `npm run test:antigravity` checks Antigravity CLI
 parsing, subagents and discovery. `npm run test:hook` checks the optional
 approval hook (marker files, settings install and removal, path validation) and the usage counts behind

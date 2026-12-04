@@ -40,9 +40,11 @@ Needs Node.js 18+ (22.13+ to include OpenCode and Hermes). Nothing to `npm insta
 
 **The office.** Agents that are working sit at their desks: a thought bubble while thinking, code scrolling on the monitor while a tool runs, standing up and waving when they need you. Recently finished ones go off duty and wander — coffee in the pantry, the couch, ping-pong, a nap at an empty desk. Hover anyone to see what they're on; click to open them in the side panel.
 
-**Meet Richard.** The office's resident manager has light skin and black hair, wears a suit and tie without glasses, and patrols the floor occasionally shouting funny management advice in speech bubbles. He appears by default in both 2D and 3D, even in an empty office. Richard is decoration, not an agent session: he never takes a desk or affects your session list, usage or notifications. His remarks are text-only, not audio.
+**The coordinator** provides a cross-project briefing of what's active, what finished, and what needs attention, with intervention prompts tied to observed states (for example, a waiting session or the existing no-progress timer). Select a project and route a new task or follow-up to a Copilot CLI or Claude Code session; follow-ups resume that session's context.
 
-Richard's first remark appears after about 2 seconds, then every 12–22 seconds while any agent character is present, including finished or idle agents. Each bubble lasts 5.5 seconds; an empty office stays quiet.
+Task control is opt-in in **Settings**. The coordinator can start or resume Claude Code tasks, and can open Copilot CLI tasks in a new interactive terminal so Copilot's normal permission prompts remain visible. Other integrations remain view-only; control is unavailable in `--private` and `--demo` mode. The coordinator is not an agent session: it never takes a desk or affects your session list, usage or notifications. It still patrols the office and occasionally shouts funny management advice in speech bubbles; remarks are text-only, not audio.
+
+The coordinator's first remark appears after about 2 seconds, then every 12–22 seconds while any agent character is present, including finished or idle agents. Each bubble lasts 5.5 seconds; an empty office stays quiet.
 
 He cycles through twelve remarks, including "It is what it is!", "Du Bist Gut Genug." and "Please prioritize all the top priorities!" The German encouragement stays in German in every language.
 
@@ -92,7 +94,7 @@ Completed agents keep their checkmark in both 2D and 3D until their status chang
 | OpenCode | `~/.local/share/opencode/opencode.db` | `opencode --session` |
 | Hermes | `~/.hermes/state.db` (Windows: `%LOCALAPPDATA%\hermes`) | `hermes --resume` |
 
-All of them are read-only. Paths, environment overrides and per-agent details: [How each agent is read](docs/agents.md). Sessions seen by a local Magpie gateway can be added too: [Magpie](docs/magpie.md). The Google Antigravity desktop app keeps its conversations in an undocumented binary store and isn't supported yet; its `agy` CLI is.
+All integrations are read locally. The coordinator's opt-in task control supports Claude Code and Copilot CLI; the others remain view-only. Paths, environment overrides and per-agent details: [How each agent is read](docs/agents.md). Sessions seen by a local Magpie gateway can be added too: [Magpie](docs/magpie.md). The Google Antigravity desktop app keeps its conversations in an undocumented binary store and isn't supported yet; its `agy` CLI is.
 
 ## Options
 

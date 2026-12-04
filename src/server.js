@@ -20,6 +20,7 @@ const scenes = require('./scenes');
 const updater = require('./update');
 const { ompResumeCommand } = require('./omp');
 const { dayKey } = require('./parsers');
+const coordinator = require('./coordinator');
 
 function serveFile(res, root, rel) {
   const file = path.normalize(path.join(root, rel));
@@ -118,10 +119,42 @@ function snapshot(watcher, opts) {
   const raw = watcher.sessions();
   const sessions = raw.map((s) => view(s, now, opts));
   sessions.sort((a, b) => (b.lastEventAt || 0) - (a.lastEventAt || 0));
-  return { now, lang: opts.demo ? null : promptLanguage(raw), sessions, summary: summary(sessions, now) };
+  return {
+    now,
+    lang: opts.demo ? null : promptLanguage(raw),
+    controlAvailable: !opts.demo && !opts.privacy,
+    sessions,
+    summary: summary(sessions, now),
+  };
 }
 
-function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
+function readJson(req, limit = 16 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0, body = '', settled = false;
+    req.on('data', (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > limit) {
+        settled = true;
+        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        req.resume();
+      } else if (!settled) body += chunk;
+    });
+    req.on('end', () => {
+      if (settled) return;
+      try { resolve(JSON.parse(body)); }
+      catch { reject(Object.assign(new Error('Invalid JSON body'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function json(res, status, value) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+function createServer(watcher, opts, { onShutdown, onRestart, controls = coordinator } = {}) {
   const clients = new Set();
   let last = '';
 
@@ -197,6 +230,51 @@ function createServer(watcher, opts, { onShutdown, onRestart } = {}) {
     } else if (url.pathname === '/api/sessions') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(snapshot(watcher, opts)));
+    } else if (url.pathname === '/api/coordinator/run' && req.method === 'POST') {
+      if (opts.demo || opts.privacy || req.headers['x-whatsmyagentdoing'] !== 'control') {
+        json(res, 403, { ok: false, error: 'Coordinator control is disabled' });
+        return;
+      }
+      if (String(req.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase() !== 'application/json') {
+        json(res, 415, { ok: false, error: 'Expected application/json' });
+        return;
+      }
+      readJson(req).then(async (body) => {
+        if (!body || body.enabled !== true) throw Object.assign(new Error('Enable coordinator control first'), { status: 403 });
+        const sessions = watcher.sessions();
+        const projectSession = sessions.find((s) =>
+          !s.subagent && s.source !== 'magpie' && s.cwd === body.project);
+        if (!projectSession) throw Object.assign(new Error('Choose a project with a discovered local session'), { status: 400 });
+        if (!fs.statSync(projectSession.cwd, { throwIfNoEntry: false })?.isDirectory()) {
+          throw Object.assign(new Error('Project folder is not available'), { status: 400 });
+        }
+
+        if (!['claude', 'copilot'].includes(body.provider)) {
+          throw Object.assign(new Error('Choose Claude Code or Copilot CLI'), { status: 400 });
+        }
+        let sessionId = null;
+        if (body.mode === 'followup') {
+          const target = sessions.find((s) => `${s.agent}:${s.id}` === body.sessionKey);
+          if (!target || target.agent !== body.provider || target.subagent || target.source === 'magpie' || target.cwd !== body.project) {
+            throw Object.assign(new Error(`Choose a ${body.provider === 'copilot' ? 'Copilot CLI' : 'Claude Code'} session in the selected project`), { status: 400 });
+          }
+          sessionId = target.sessionId || target.id;
+        } else if (body.mode !== 'new') {
+          throw Object.assign(new Error('Unknown task mode'), { status: 400 });
+        }
+
+        const start = body.provider === 'copilot' ? controls.startCopilot : controls.startClaude;
+        if (typeof start !== 'function') throw Object.assign(new Error('This agent cannot be started here'), { status: 501 });
+        const launched = await start({ cwd: projectSession.cwd, prompt: body.prompt, sessionId });
+        json(res, 202, { ok: true, ...launched });
+      }).catch((error) => {
+        if (!res.headersSent) json(res, error.status || 503, { ok: false, error: error.message || 'Could not start the agent' });
+      });
+    } else if (url.pathname.startsWith('/api/coordinator/jobs/')) {
+      const id = url.pathname.slice('/api/coordinator/jobs/'.length);
+      if (!/^[\w-]{36}$/.test(id)) { json(res, 400, { error: 'Invalid action ID' }); return; }
+      const job = controls.getJob(id);
+      json(res, job ? 200 : 404, job || { error: 'Action not found' });
     } else if (url.pathname === '/api/shutdown' && req.method === 'POST') {
       // Only our CLI sends this header; a web page can't add a custom header
       // to a cross-site request without a CORS preflight, which we never allow.
