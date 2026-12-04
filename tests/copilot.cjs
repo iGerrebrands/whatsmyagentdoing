@@ -45,6 +45,33 @@ test('Copilot replies never include tool arguments, and deep content is bounded'
   applyCopilot(s, ev('unknown.event'));
 });
 
+test('Copilot shutdown sends a completed session home until it resumes', () => {
+  const s = newSession('copilot', 'folder', null);
+  applyCopilot(s, ev('session.start'));
+  applyCopilot(s, ev('user.message', { content: 'Fix it' }));
+  applyCopilot(s, ev('assistant.message', { content: 'Done' }));
+  applyCopilot(s, ev('session.task_complete'));
+  assert.notEqual(snapshot({ sessions: () => [s] }, {}).sessions[0].closed, true);
+
+  applyCopilot(s, ev('session.shutdown'));
+  let row = snapshot({ sessions: () => [s] }, {}).sessions[0];
+  assert.equal(row.closed, true);
+  assert.equal(row.reply, 'Done');
+
+  applyCopilot(s, ev('session.resume'));
+  row = snapshot({ sessions: () => [s] }, {}).sessions[0];
+  assert.notEqual(row.closed, true);
+
+  applyCopilot(s, ev('session.shutdown'));
+  applyCopilot(s, ev('user.message', { content: 'Continue' }));
+  assert.notEqual(snapshot({ sessions: () => [s] }, {}).sessions[0].closed, true);
+  assert.equal(s.status, 'thinking');
+  applyCopilot(s, ev('session.end'));
+  assert.equal(snapshot({ sessions: () => [s] }, {}).sessions[0].closed, true);
+  applyCopilot(s, ev('session.start'));
+  assert.notEqual(snapshot({ sessions: () => [s] }, {}).sessions[0].closed, true);
+});
+
 test('Copilot sessions are discovered from session-state and labeled by workspace', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wmad-copilot-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -69,4 +96,11 @@ test('Copilot sessions are discovered from session-state and labeled by workspac
   assert.equal(rows[0].agent, 'copilot');
   assert.equal(rows[0].project, 'workspace-app');
   assert.equal(rows[0].status, 'thinking');
+  fs.appendFileSync(log, [ev('assistant.message', { content: 'Finished' }), ev('session.task_complete'),
+    ev('session.shutdown')].map(x => JSON.stringify(x)).join('\n') + '\n');
+  w.tick();
+  assert.equal(snapshot(w, { privacy: false }).sessions[0].closed, true);
+  fs.appendFileSync(log, JSON.stringify(ev('session.resume')) + '\n');
+  w.tick();
+  assert.notEqual(snapshot(w, { privacy: false }).sessions[0].closed, true);
 });

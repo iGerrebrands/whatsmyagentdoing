@@ -36,6 +36,10 @@ out. Both databases are opened read-only, and Resume buttons use
 The office legend follows the current sessions and client/subagent filters:
 clients appear when present and disappear when no matching sessions remain.
 
+For Copilot, a `session.shutdown` or `session.end` event sends the person home
+while the session remains in the history panel. A resumed session returns to
+the office. A completed task alone does not close the session.
+
 Kimi's `turn.ended` / `agent.turn.ended`, DSH's `turn/end` and Grok's
 `turn_completed` drive completed, interrupted and failed states. Individual
 model calls, finished tools and background subtasks never mark the main turn

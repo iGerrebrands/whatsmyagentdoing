@@ -448,6 +448,7 @@ function applyCopilot(s, d) {
   if (d.timestamp) stamp(s, d.timestamp);
   switch (d.type) {
     case 'session.start': {
+      s.closed = false;
       if (data.sessionId) s.sessionId = data.sessionId;
       if (data.context?.cwd) s.cwd = data.context.cwd;
       else if (data.context?.gitRoot) s.cwd = data.context.gitRoot;
@@ -455,7 +456,11 @@ function applyCopilot(s, d) {
       if (data.startTime) stamp(s, data.startTime);
       return;
     }
+    case 'session.resume':
+      s.closed = false;
+      return;
     case 'user.message': {
+      s.closed = false;
       const text = clean(extractCopilotText(data.content ?? data.transformedContent ?? data.prompt));
       if (text) s.prompt = text;
       s.turnStartedAt = d.timestamp ? Date.parse(d.timestamp) : s.turnStartedAt;
@@ -485,6 +490,10 @@ function applyCopilot(s, d) {
       return;
     case 'session.end':
       set(s, 'done', null);
+      s.closed = true;
+      return;
+    case 'session.shutdown':
+      s.closed = true;
       return;
     default:
       return;

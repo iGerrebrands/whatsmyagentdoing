@@ -62,6 +62,7 @@ function view(s, now, { privacy }) {
     title: s.title,
     model: s.model,
     status,
+    ...(s.closed ? { closed: true } : {}),
     stuck,
     context: s.context ? { used: s.context, window: s.contextWindow || null } : null,
     today: s.daily && s.daily.day === dayKey(now) ? { turns: s.daily.turns, tokens: s.daily.tokens } : null,
